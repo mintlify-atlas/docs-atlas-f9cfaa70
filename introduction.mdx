@@ -1,0 +1,129 @@
+---
+title: "The Algorithms - Rust"
+description: "200+ classic algorithms and data structures implemented in idiomatic Rust, designed for education and reference."
+---
+
+Welcome to **The Algorithms - Rust** — a community-driven collection of over 200 algorithms and data structures implemented in idiomatic Rust. Whether you're studying computer science fundamentals, preparing for technical interviews, or exploring Rust patterns, this reference has you covered.
+
+<CardGroup cols={2}>
+  <Card title="Get Started" icon="rocket" href="/contributing">
+    Learn how to use and contribute to the project
+  </Card>
+  <Card title="Sorting Algorithms" icon="arrow-up-wide-short" href="/algorithms/sorting">
+    30+ sorting algorithms from bubble sort to introsort
+  </Card>
+  <Card title="Data Structures" icon="diagram-project" href="/algorithms/data-structures">
+    Trees, heaps, graphs, queues, and probabilistic structures
+  </Card>
+  <Card title="Graph Algorithms" icon="share-nodes" href="/algorithms/graph">
+    Dijkstra, A*, BFS, DFS, MST, and more
+  </Card>
+  <Card title="Mathematics" icon="square-root-variable" href="/algorithms/math">
+    Number theory, primes, matrix ops, and numerical methods
+  </Card>
+  <Card title="Dynamic Programming" icon="table-cells" href="/algorithms/dynamic-programming">
+    Knapsack, LCS, longest subsequences, and classic DP problems
+  </Card>
+  <Card title="Ciphers & Cryptography" icon="lock" href="/algorithms/ciphers">
+    AES, RSA, SHA hashes, stream ciphers, and classical ciphers
+  </Card>
+  <Card title="Machine Learning" icon="brain" href="/algorithms/machine-learning">
+    Regression, clustering, classification, and optimization
+  </Card>
+</CardGroup>
+
+## About this project
+
+This project is part of [TheAlgorithms](https://github.com/TheAlgorithms) — a GitHub organization dedicated to implementing algorithms in every major programming language. The Rust implementation emphasizes:
+
+- **Idiomatic Rust** — leveraging ownership, traits, generics, and the type system
+- **Educational clarity** — each implementation is self-contained with inline documentation
+- **Correctness** — every algorithm has unit tests using `cargo test`
+- **Breadth** — 21 categories covering sorting, searching, data structures, graph theory, mathematics, cryptography, machine learning, and more
+
+## Quick start
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/TheAlgorithms/Rust.git
+    cd Rust
+    ```
+  </Step>
+  <Step title="Run all tests">
+    ```bash
+    cargo test
+    ```
+  </Step>
+  <Step title="Explore an algorithm">
+    Browse the `src/` directory or use the navigation to find an algorithm. Each module corresponds to a category.
+    ```bash
+    # Example: look at sorting algorithms
+    ls src/sorting/
+    ```
+  </Step>
+  <Step title="Use as a dependency (optional)">
+    Add the crate to your `Cargo.toml` to use any algorithm directly:
+    ```toml
+    [dependencies]
+    the_algorithms_rust = { git = "https://github.com/TheAlgorithms/Rust" }
+    ```
+  </Step>
+</Steps>
+
+## Algorithm categories
+
+<CardGroup cols={3}>
+  <Card title="Sorting" icon="sort" href="/algorithms/sorting">
+    30+ algorithms
+  </Card>
+  <Card title="Searching" icon="magnifying-glass" href="/algorithms/searching">
+    18 algorithms
+  </Card>
+  <Card title="Data Structures" icon="sitemap" href="/algorithms/data-structures">
+    20+ structures
+  </Card>
+  <Card title="Graph" icon="circle-nodes" href="/algorithms/graph">
+    25+ algorithms
+  </Card>
+  <Card title="Dynamic Programming" icon="table" href="/algorithms/dynamic-programming">
+    25+ problems
+  </Card>
+  <Card title="Mathematics" icon="calculator" href="/algorithms/math">
+    60+ algorithms
+  </Card>
+  <Card title="Number Theory" icon="infinity" href="/algorithms/number-theory">
+    3 algorithms
+  </Card>
+  <Card title="Strings" icon="font" href="/algorithms/string">
+    25+ algorithms
+  </Card>
+  <Card title="Ciphers" icon="key" href="/algorithms/ciphers">
+    30+ ciphers & hashes
+  </Card>
+  <Card title="Compression" icon="file-zipper" href="/algorithms/compression">
+    6 algorithms
+  </Card>
+  <Card title="Backtracking" icon="backward" href="/algorithms/backtracking">
+    10 algorithms
+  </Card>
+  <Card title="Machine Learning" icon="robot" href="/algorithms/machine-learning">
+    11+ algorithms
+  </Card>
+  <Card title="Bit Manipulation" icon="microchip" href="/algorithms/bit-manipulation">
+    16 operations
+  </Card>
+  <Card title="Conversions" icon="arrows-rotate" href="/algorithms/conversions">
+    25+ converters
+  </Card>
+  <Card title="Geometry" icon="shapes" href="/algorithms/geometry">
+    7 algorithms
+  </Card>
+  <Card title="Financial" icon="chart-line" href="/algorithms/financial">
+    10 formulas
+  </Card>
+</CardGroup>
+
+<Note>
+  All algorithms are implemented purely for educational purposes. For production use cases, prefer battle-tested crates from [crates.io](https://crates.io).
+</Note>

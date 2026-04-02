@@ -1,0 +1,193 @@
+---
+title: "Geometry Algorithms"
+description: "Computational geometry algorithms for closest point pairs, convex hulls, polyline simplification, polygon lattice points, and 2D primitives."
+keywords: ["geometry", "rust", "convex hull", "graham scan", "jarvis march", "closest points", "ramer douglas peucker", "polygon"]
+---
+
+Seven computational geometry algorithms built on a common `Point` and `Segment` primitive layer.
+
+## Primitive types
+
+All algorithms operate on `Point` and, where needed, `Segment`.
+
+```rust
+#[derive(Clone, Debug, PartialEq)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Point {
+    pub fn new(x: f64, y: f64) -> Point
+    pub fn euclidean_distance(&self, other: &Point) -> f64
+    pub fn cross_prod(&self, other: &Point) -> f64
+    /// Orientation of the turn from self→b→c.
+    /// Positive = counter-clockwise, negative = clockwise, zero = collinear.
+    pub fn consecutive_orientation(&self, b: &Point, c: &Point) -> f64
+}
+```
+
+```rust
+pub struct Segment {
+    pub a: Point,
+    pub b: Point,
+}
+
+impl Segment {
+    pub fn new(x1: f64, y1: f64, x2: f64, y2: f64) -> Segment
+    pub fn from_points(a: Point, b: Point) -> Segment
+    pub fn intersects(&self, other: &Segment) -> bool
+    pub fn on_segment(&self, p: &Point) -> bool
+    pub fn direction(&self, p: &Point) -> f64
+    pub fn is_colinear(&self, p: &Point) -> bool
+    pub fn get_line_equation(&self) -> (f64, f64)   // (slope, y-intercept)
+}
+```
+
+---
+
+## Closest pair of points
+
+Finds the two closest points in a set using a divide-and-conquer algorithm. Worst-case time is O(n log n).
+
+```rust
+pub fn closest_points(points: &[Point]) -> Option<(Point, Point)>
+```
+
+Returns `None` if the slice has fewer than two points.
+
+**Algorithm overview:**
+1. Sort points by x-coordinate; maintain a copy sorted by y.
+2. Split the set at the median x value and recurse on each half.
+3. Base case (≤ 3 points): brute force all pairs.
+4. Merge: check points within a vertical strip of width `δ` around the dividing line, examining at most 7 neighbors per point in the y-sorted strip.
+
+```rust
+use the_algorithms_rust::geometry::{closest_points, Point};
+
+let points = vec![
+    Point::new(0., 0.), Point::new(2., 1.), Point::new(5., 2.),
+    Point::new(2., 3.), Point::new(4., 0.),
+];
+let (p1, p2) = closest_points(&points).unwrap();
+// p1 = (2, 1), p2 = (2, 3) — distance = 2
+```
+
+---
+
+## Graham scan (convex hull)
+
+Computes the convex hull of a point set in O(n log n) time. Returns the hull vertices in counter-clockwise order. Returns an empty `Vec` when no valid convex hull exists (fewer than 3 non-collinear points, all points identical, etc.).
+
+```rust
+pub fn graham_scan(mut points: Vec<Point>) -> Vec<Point>
+```
+
+**Algorithm overview:**
+1. Select the bottom-most (then left-most) point as the anchor.
+2. Sort remaining points by polar angle relative to the anchor.
+3. Remove collinear duplicates, keeping the farthest point from the anchor at each angle.
+4. Walk the sorted points: maintain a stack and pop any point that causes a clockwise turn.
+
+```rust
+use the_algorithms_rust::geometry::{graham_scan, Point};
+
+let points = vec![
+    Point::new(1.0, 1.0), Point::new(2.0, 1.0),
+    Point::new(2.0, 2.0), Point::new(1.0, 2.0),
+    Point::new(1.5, 1.5), // interior — excluded
+];
+let hull = graham_scan(points);
+assert_eq!(hull.len(), 4); // square corners only
+```
+
+---
+
+## Jarvis march (gift-wrapping convex hull)
+
+Alternative O(nh) convex hull algorithm where h is the number of hull vertices. Simpler to implement than Graham scan; faster when h is small.
+
+```rust
+pub fn jarvis_march(points: Vec<Point>) -> Vec<Point>
+```
+
+Returns vertices in counter-clockwise order. Returns an empty `Vec` for degenerate inputs (≤ 2 points, all collinear, all identical).
+
+**Algorithm overview:**
+1. Start from the leftmost point.
+2. Repeatedly find the next counter-clockwise point by testing all candidates with `consecutive_orientation`.
+3. Collinear points on hull edges are collapsed — only the farthest endpoint is retained.
+
+Both `graham_scan` and `jarvis_march` produce identical hulls for the same input.
+
+---
+
+## Ramer–Douglas–Peucker (polyline simplification)
+
+Reduces the number of points in a polyline while preserving its general shape. Useful for map rendering, GPS track compression, and SVG path optimization.
+
+```rust
+pub fn ramer_douglas_peucker(points: &[Point], epsilon: f64) -> Vec<Point>
+```
+
+`epsilon` is the maximum perpendicular distance a point may be from the simplified line before it is retained. Larger values produce more aggressive simplification. For slices with fewer than 3 points the input is returned unchanged.
+
+**Algorithm overview:**
+1. Find the point with the greatest perpendicular distance from the line connecting the first and last point.
+2. If that distance > epsilon, recursively simplify the two sub-polylines split at that point.
+3. Otherwise, discard all intermediate points and return only the endpoints.
+
+```rust
+use the_algorithms_rust::geometry::{ramer_douglas_peucker, Point};
+
+let polygon = vec![
+    Point::new(0.0, 0.0), Point::new(1.0, 0.0), Point::new(2.0, 0.0),
+    Point::new(2.0, 1.0), Point::new(2.0, 2.0), Point::new(1.0, 2.0),
+    Point::new(0.0, 2.0), Point::new(0.0, 1.0),
+];
+// epsilon = 0.7 removes the midpoints of each edge
+let result = ramer_douglas_peucker(&polygon, 0.7);
+// result = [(0,0), (2,0), (2,2), (0,2), (0,1)]
+```
+
+---
+
+## Polygon lattice points (Pick's theorem)
+
+Counts the integer lattice points strictly inside a simple polygon with integer-coordinate vertices using Pick's theorem: `I = A + 1 - B/2`, where A is the polygon area and B is the boundary lattice point count.
+
+```rust
+type Pll = (i64, i64);
+
+pub fn polygon_area(pts: &[Pll]) -> i64
+pub fn lattice_points(pts: &[Pll]) -> i64
+```
+
+`polygon_area` uses the shoelace formula (returns the absolute value of `Σ cross products / 2`). `lattice_points` calls `polygon_area` and adds the boundary count computed via GCD on edge deltas.
+
+```rust
+use the_algorithms_rust::geometry::{polygon_area, lattice_points};
+
+let triangle = vec![(0, 0), (0, 3), (4, 0)];
+assert_eq!(polygon_area(&triangle), 6);
+
+let square = vec![(1, 1), (5, 1), (5, 4)];
+assert_eq!(lattice_points(&square), 3);
+```
+
+---
+
+## Segment intersection
+
+`Segment::intersects` tests whether two line segments cross, including endpoint-on-segment cases.
+
+```rust
+let s1 = Segment::new(2.0, 3.0, 6.0, 5.0);
+let s2 = Segment::new(-1.0, 9.0, 10.0, -3.0);
+assert!(s1.intersects(&s2)); // segments cross
+
+let s3 = Segment::new(100.0, 200.0, 40.0, 50.0);
+assert!(!s1.intersects(&s3)); // no crossing
+```
+
+The test uses the cross-product direction method with special handling for collinear endpoint cases.

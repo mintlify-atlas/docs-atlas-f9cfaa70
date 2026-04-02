@@ -1,0 +1,452 @@
+---
+title: "Contributing"
+description: "How to add a new algorithm to TheAlgorithms/Rust — project structure, naming conventions, code quality checks, and testing patterns."
+keywords: ["contributing", "rust", "algorithms", "cargo", "clippy", "fmt", "tests"]
+---
+
+This guide walks you through everything you need to contribute a new algorithm to TheAlgorithms/Rust. The project aims to showcase common algorithms implemented in idiomatic, generic Rust — clarity and correctness matter as much as the algorithm itself.
+
+## Project structure
+
+The repository is organized by algorithm category. Each category is a module directory under `src/`, containing a `mod.rs` that re-exports the public functions and one `.rs` file per algorithm.
+
+```
+src/
+├── lib.rs                      # top-level module declarations
+├── sorting/
+│   ├── mod.rs                  # re-exports all sorting functions
+│   ├── bubble_sort.rs
+│   ├── merge_sort.rs
+│   └── ...
+├── searching/
+│   ├── mod.rs
+│   ├── binary_search.rs
+│   ├── linear_search.rs
+│   └── ...
+├── graph/
+│   ├── mod.rs
+│   └── ...
+└── ...
+```
+
+The existing top-level categories in `src/lib.rs` are:
+
+```rust
+pub mod backtracking;
+pub mod big_integer;
+pub mod bit_manipulation;
+pub mod ciphers;
+pub mod compression;
+pub mod conversions;
+pub mod data_structures;
+pub mod dynamic_programming;
+pub mod financial;
+pub mod general;
+pub mod geometry;
+pub mod graph;
+pub mod greedy;
+pub mod machine_learning;
+pub mod math;
+pub mod navigation;
+pub mod number_theory;
+pub mod searching;
+pub mod signal_analysis;
+pub mod sorting;
+pub mod string;
+```
+
+If your algorithm fits an existing category, add it there. If it needs a new category, create a new directory and add a corresponding `pub mod` line in `src/lib.rs`.
+
+## Naming conventions
+
+<Warning>
+Do **not** use acronyms in file names or function names. Spell them out in full using `snake_case`.
+</Warning>
+
+| Wrong | Correct |
+|---|---|
+| `dfs.rs` | `depth_first_search.rs` |
+| `bfs.rs` | `breadth_first_search.rs` |
+| `kmp.rs` | `knuth_morris_pratt.rs` |
+| `lcs.rs` | `longest_common_subsequence.rs` |
+
+All identifiers — file names, function names, module names — use `snake_case`. This applies equally to the function exported from the module.
+
+## Adding a new algorithm
+
+<Steps>
+  <Step title="Create the algorithm file">
+    Create a new `.rs` file in the appropriate category directory. The file name must match the function name and use full words, not abbreviations.
+
+    ```bash
+    # Example: adding jump search to the searching category
+    touch src/searching/jump_search.rs
+    ```
+
+    Inside the file, implement your algorithm with a public function and a `#[cfg(test)]` module. Include a module-level doc comment explaining what the algorithm does.
+
+    ```rust
+    //! This module provides an implementation of the jump search algorithm.
+    //! Jump search works on sorted arrays by jumping ahead by fixed steps and
+    //! then performing a linear scan backward once the target range is found.
+    //! Time complexity: O(√n). Requires a sorted input array.
+
+    /// Performs a jump search on a sorted array, returning the index of the
+    /// first occurrence of `item`, or `None` if it is not present.
+    ///
+    /// # Arguments
+    ///
+    /// * `item` - A reference to the item to search for.
+    /// * `arr` - A sorted slice to search within.
+    ///
+    /// # Returns
+    ///
+    /// * `Some(usize)` - The index of the item if found.
+    /// * `None` - If the item is not found in the array.
+    pub fn jump_search<T: Ord>(item: &T, arr: &[T]) -> Option<usize> {
+        let n = arr.len();
+        if n == 0 {
+            return None;
+        }
+
+        let step = (n as f64).sqrt() as usize;
+        let mut prev = 0;
+        let mut curr = step;
+
+        while curr < n && arr[curr] < *item {
+            prev = curr;
+            curr += step;
+        }
+
+        for i in prev..curr.min(n) {
+            if arr[i] == *item {
+                return Some(i);
+            }
+        }
+
+        None
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn empty_array() {
+            assert_eq!(jump_search(&1, &[]), None);
+        }
+
+        #[test]
+        fn single_element_found() {
+            assert_eq!(jump_search(&42, &[42]), Some(0));
+        }
+
+        #[test]
+        fn single_element_not_found() {
+            assert_eq!(jump_search(&7, &[42]), None);
+        }
+
+        #[test]
+        fn found_at_start() {
+            assert_eq!(jump_search(&1, &[1, 3, 5, 7, 9]), Some(0));
+        }
+
+        #[test]
+        fn found_in_middle() {
+            assert_eq!(jump_search(&5, &[1, 3, 5, 7, 9]), Some(2));
+        }
+
+        #[test]
+        fn found_at_end() {
+            assert_eq!(jump_search(&9, &[1, 3, 5, 7, 9]), Some(4));
+        }
+
+        #[test]
+        fn not_found() {
+            assert_eq!(jump_search(&4, &[1, 3, 5, 7, 9]), None);
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Register the module in mod.rs">
+    Open the `mod.rs` for the category and add two lines: a private `mod` declaration and a public `pub use` re-export.
+
+    ```rust
+    // src/searching/mod.rs
+
+    mod binary_search;
+    mod jump_search;          // <-- add this line (keep alphabetical order)
+    mod linear_search;
+    // ...
+
+    pub use self::binary_search::binary_search;
+    pub use self::jump_search::jump_search;    // <-- and this line
+    pub use self::linear_search::linear_search;
+    // ...
+    ```
+
+    <Tip>
+    Keep both sections in alphabetical order. The existing files follow this convention consistently.
+    </Tip>
+  </Step>
+
+  <Step title="Run the quality checks">
+    Before opening a pull request, run all three checks and fix any issues they report. The CI pipeline enforces all three.
+
+    ```bash
+    cargo test
+    cargo fmt
+    cargo clippy --all -- -D warnings
+    ```
+
+    All three commands must exit without errors. See the [quality checks section](#required-quality-checks) below for details on what each one does.
+  </Step>
+
+  <Step title="Update DIRECTORY.md">
+    Add your algorithm to `DIRECTORY.md` with a link to the source file. This file acts as the project's searchable index of all implementations.
+  </Step>
+
+  <Step title="Open a pull request">
+    Use the pull request template. Complete every checkbox before requesting review. Include a brief description of the algorithm, its time/space complexity, and a link to a reference article if the algorithm is not widely known.
+  </Step>
+</Steps>
+
+## Required quality checks
+
+The CI pipeline (`.github/workflows/build.yml`) runs three jobs on every pull request. Your code must pass all three locally before you push.
+
+<CodeGroup>
+
+```bash Run tests
+cargo test
+```
+
+```bash Check formatting
+cargo fmt --all -- --check
+```
+
+```bash Run linter
+cargo clippy --all -- -D warnings
+```
+
+</CodeGroup>
+
+### `cargo test`
+
+Runs every `#[test]` function in the repository. Every algorithm must have tests, and all tests must pass. If a test takes longer than 300 ms to run, annotate it with `#[ignore]` to keep the overall test suite fast:
+
+```rust
+#[test]
+#[ignore] // too slow for regular CI runs
+fn large_input_stress_test() {
+    // ...
+}
+```
+
+### `cargo fmt`
+
+Enforces the standard Rust formatting style. Run `cargo fmt` (without `--check`) to auto-format your code before committing. The CI check uses `--check` mode, which fails if any file is not already formatted.
+
+<Note>
+Always run `cargo fmt` as the very last step before your final commit — not before, because other edits can undo the formatting.
+</Note>
+
+### `cargo clippy --all -- -D warnings`
+
+Clippy is configured in `Cargo.toml` with an extensive set of lint groups enabled at the `warn` level, including `cargo`, `nursery`, `pedantic`, and `restriction` lints. The `-D warnings` flag promotes every warning to an error.
+
+```toml
+[lints.clippy]
+cargo     = "warn"
+nursery   = "warn"
+pedantic  = "warn"
+restriction = "warn"
+```
+
+Clippy will catch issues like unnecessary clones, non-idiomatic iterator usage, missing documentation on public items, and many other patterns. Address every warning before submitting.
+
+<Tip>
+Run `cargo clippy --all -- -D warnings` after writing your implementation, not just at the end. Fixing warnings incrementally is easier than addressing them all at once.
+</Tip>
+
+## Writing tests
+
+Every algorithm file must contain a `#[cfg(test)]` module with unit tests. Tests live in the same file as the implementation — not in a separate `tests/` directory.
+
+### Basic structure
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_input() {
+        assert_eq!(linear_search(&1, &[]), None);
+    }
+
+    #[test]
+    fn found_at_first_position() {
+        assert_eq!(linear_search(&1, &[1, 2, 3]), Some(0));
+    }
+
+    #[test]
+    fn found_at_last_position() {
+        assert_eq!(linear_search(&3, &[1, 2, 3]), Some(2));
+    }
+
+    #[test]
+    fn not_found() {
+        assert_eq!(linear_search(&5, &[1, 2, 3]), None);
+    }
+}
+```
+
+### Test case macros
+
+For algorithms with many similar test cases (common in searching and sorting), use a macro to reduce boilerplate:
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    macro_rules! test_cases {
+        ($($name:ident: $test_case:expr,)*) => {
+            $(
+                #[test]
+                fn $name() {
+                    let (item, arr, expected) = $test_case;
+                    assert_eq!(binary_search(&item, arr), expected);
+                }
+            )*
+        };
+    }
+
+    test_cases! {
+        empty:                     ("a", &[] as &[&str], None),
+        one_item_found:            ("a", &["a"], Some(0)),
+        one_item_not_found:        ("b", &["a"], None),
+        search_strings_asc_start:  ("a", &["a", "b", "c", "d"], Some(0)),
+        search_strings_asc_middle: ("b", &["a", "b", "c", "d"], Some(1)),
+        search_strings_asc_end:    ("d", &["a", "b", "c", "d"], Some(3)),
+        search_strings_not_found:  ("x", &["a", "b", "c", "d"], None),
+        search_ints_asc_start:     (1, &[1, 2, 3, 4], Some(0)),
+        search_ints_asc_middle:    (3, &[1, 2, 3, 4], Some(2)),
+        search_ints_asc_end:       (4, &[1, 2, 3, 4], Some(3)),
+        search_ints_not_found:     (5, &[1, 2, 3, 4], None),
+    }
+}
+```
+
+### What to test
+
+Cover these cases for every algorithm:
+
+- **Empty input** — zero-length slices, empty collections
+- **Single element** — both found and not found
+- **Boundary values** — first element, last element, element just outside the range
+- **Multiple matches** — if the algorithm returns the first/last occurrence, verify that specifically
+- **Unsorted or edge-case input** — wherever the algorithm's preconditions might be violated
+
+<Warning>
+Do not write tests that depend on floating-point equality without an epsilon comparison. Use `(result - expected).abs() < 1e-9` or a dedicated assertion helper for floating-point outputs.
+</Warning>
+
+## A complete example
+
+The following is a complete, well-formed algorithm module. It demonstrates the file-level doc comment, function-level doc comment, idiomatic generics, and a thorough test suite — the patterns used throughout this repository.
+
+<CodeGroup>
+
+```rust src/searching/linear_search.rs
+/// Performs a linear search on the given array, returning the index of the
+/// first occurrence of the item.
+///
+/// # Arguments
+///
+/// * `item` - A reference to the item to search for in the array.
+/// * `arr` - A slice of items to search within.
+///
+/// # Returns
+///
+/// * `Some(usize)` - The index of the first occurrence of the item, if found.
+/// * `None` - If the item is not found in the array.
+pub fn linear_search<T: Ord>(item: &T, arr: &[T]) -> Option<usize> {
+    for (i, data) in arr.iter().enumerate() {
+        if item == data {
+            return Some(i);
+        }
+    }
+
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    macro_rules! test_cases {
+        ($($name:ident: $tc:expr,)*) => {
+            $(
+                #[test]
+                fn $name() {
+                    let (item, arr, expected) = $tc;
+                    if let Some(expected_index) = expected {
+                        assert_eq!(arr[expected_index], item);
+                    }
+                    assert_eq!(linear_search(&item, arr), expected);
+                }
+            )*
+        }
+    }
+
+    test_cases! {
+        empty:                      ("a", &[] as &[&str], None),
+        one_item_found:             ("a", &["a"], Some(0)),
+        one_item_not_found:         ("b", &["a"], None),
+        search_strings_asc_start:   ("a", &["a", "b", "c", "d", "google", "zoo"], Some(0)),
+        search_strings_asc_middle:  ("google", &["a", "b", "c", "d", "google", "zoo"], Some(4)),
+        search_strings_asc_last:    ("zoo", &["a", "b", "c", "d", "google", "zoo"], Some(5)),
+        search_strings_asc_not_found: ("x", &["a", "b", "c", "d", "google", "zoo"], None),
+        search_ints_asc_start:      (1, &[1, 2, 3, 4], Some(0)),
+        search_ints_asc_middle:     (3, &[1, 2, 3, 4], Some(2)),
+        search_ints_asc_end:        (4, &[1, 2, 3, 4], Some(3)),
+        search_ints_asc_not_found:  (5, &[1, 2, 3, 4], None),
+    }
+}
+```
+
+```rust src/searching/mod.rs
+mod linear_search;
+// ... other modules
+
+pub use self::linear_search::linear_search;
+// ... other re-exports
+```
+
+</CodeGroup>
+
+Notice what makes this module well-structured:
+
+- The function uses a generic type parameter `T: Ord` rather than a concrete type, so it works with any comparable element.
+- The doc comment documents each parameter and each variant of the return type.
+- The test macro eliminates repetitive boilerplate while keeping test names descriptive.
+- The `mod.rs` re-export uses the `self::` prefix consistently.
+
+## Pull request checklist
+
+Before requesting a review, confirm that you have:
+
+- [ ] Run `cargo clippy --all -- -D warnings` immediately before your final commit, with no remaining warnings
+- [ ] Run `cargo fmt` immediately before your final commit
+- [ ] Run `cargo test` and confirmed all tests pass
+- [ ] Added the algorithm to the corresponding `mod.rs` file
+- [ ] Added the algorithm to `DIRECTORY.md` with the correct link
+- [ ] Used full words (no acronyms) in file and function names
+- [ ] Marked any test that takes more than 300 ms with `#[ignore]`
+
+<Note>
+The CI uses the latest **Rust nightly** toolchain. If your local toolchain is stable, some clippy lints may behave differently. Consider installing nightly with `rustup toolchain install nightly` and running the checks with `cargo +nightly clippy --all -- -D warnings`.
+</Note>

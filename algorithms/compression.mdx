@@ -1,0 +1,436 @@
+---
+title: 'Compression Algorithms'
+description: 'Lossless data compression and signal quality measurement algorithms implemented in Rust, including Huffman coding, LZ77, RLE, BWT, Move-to-Front, and PSNR.'
+keywords: ['compression', 'Huffman', 'LZ77', 'run-length encoding', 'BWT', 'Burrows-Wheeler', 'lossless', 'Rust algorithms']
+---
+
+The compression module provides six lossless compression algorithms and one image quality metric. All compression implementations are fully reversible: the original data can be recovered exactly from the compressed representation with no loss of information.
+
+Lossless compression works by finding and exploiting **redundancy** in data — repeated characters, repeated substrings, or predictable symbol distributions. The algorithms here use three complementary strategies:
+
+- **Statistical coding** (Huffman): assigns shorter codes to more frequent symbols.
+- **Dictionary coding** (LZ77): replaces repeated substrings with references to earlier occurrences.
+- **Preprocessing transforms** (BWT, Move-to-Front): rearrange data to make it more compressible before applying a statistical coder.
+- **Run-length encoding**: collapses runs of identical values into a count-and-value pair.
+
+<AccordionGroup>
+  <Accordion title="Huffman Encoding">
+
+## How it works
+
+Huffman coding assigns a variable-length binary code to each symbol such that more frequent symbols receive shorter codes. The resulting code is **prefix-free**: no codeword is a prefix of another, so decoding is unambiguous.
+
+The algorithm builds a binary tree bottom-up using a min-heap (priority queue):
+
+1. Count the frequency of each unique character.
+2. Create one leaf node per character and insert them all into a min-heap ordered by frequency.
+3. Repeatedly remove the two nodes with the lowest frequency, combine them into an internal node whose frequency is their sum, and re-insert the parent.
+4. Repeat until one node (the root) remains.
+5. Traverse the tree assigning `0` to every left branch and `1` to every right branch; the code for each character is the path from root to its leaf.
+6. Encode the input by replacing each character with its codeword.
+
+**Complexity:**
+- Building the frequency map: O(n)
+- Building the Huffman tree: O(m log m), where m is the number of unique characters
+- Encoding: O(n)
+
+## Signatures
+
+```rust
+pub fn huffman_encode(text: &str) -> (String, HashMap<char, String>)
+pub fn huffman_decode(encoded: &str, codes: &HashMap<char, String>) -> String
+```
+
+`huffman_encode` returns a tuple of the encoded binary string (as a `String` of `'0'` and `'1'` characters) and the code table. Pass both to `huffman_decode` to recover the original text.
+
+## Internal types
+
+```rust
+enum HuffmanNode {
+    Leaf     { character: char, frequency: usize },
+    Internal { frequency: usize, left: Box<HuffmanNode>, right: Box<HuffmanNode> },
+}
+```
+
+## Code example
+
+```rust
+use std::collections::HashMap;
+
+// huffman_encode returns the binary string and the code table
+pub fn huffman_encode(text: &str) -> (String, HashMap<char, String>) {
+    if text.is_empty() {
+        return (String::new(), HashMap::new());
+    }
+
+    let frequencies = build_frequency_map(text);
+    let tree = build_huffman_tree(frequencies).expect("Failed to build Huffman tree");
+
+    let mut codes = HashMap::new();
+    generate_codes(&tree, String::new(), &mut codes);
+
+    let encoded: String = text.chars().map(|ch| codes[&ch].as_str()).collect();
+    (encoded, codes)
+}
+
+pub fn huffman_decode(encoded: &str, codes: &HashMap<char, String>) -> String {
+    if encoded.is_empty() {
+        return String::new();
+    }
+
+    // Reverse the code map: binary string → character
+    let reverse_codes: HashMap<&str, char> = codes
+        .iter()
+        .map(|(ch, code)| (code.as_str(), *ch))
+        .collect();
+
+    let mut decoded = String::new();
+    let mut current_code = String::new();
+
+    for bit in encoded.chars() {
+        current_code.push(bit);
+        if let Some(&character) = reverse_codes.get(current_code.as_str()) {
+            decoded.push(character);
+            current_code.clear();
+        }
+    }
+    decoded
+}
+```
+
+## Usage
+
+```rust
+let text = "hello world";
+let (encoded, codes) = huffman_encode(text);
+
+// The encoded string is shorter for text with skewed character frequencies
+let decoded = huffman_decode(&encoded, &codes);
+assert_eq!(decoded, text);
+```
+
+For an input of all identical characters the codeword is a single bit, giving a 8× reduction from the original 8-bit-per-character representation:
+
+```rust
+let (encoded, _) = huffman_encode("aaaaaaaaaa"); // 10 'a's
+assert_eq!(encoded.len(), 10); // 10 bits vs 80 bits (ASCII)
+assert!(encoded.chars().all(|c| c == '0'));
+```
+
+  </Accordion>
+
+  <Accordion title="LZ77 (Sliding Window Compression)">
+
+## How it works
+
+LZ77, published by Lempel and Ziv in 1977, is a dictionary-based algorithm that replaces repeated substrings with back-references into a sliding window of previously seen data. It is the foundation for DEFLATE (used in ZIP and gzip), LZW, LZSS, and LZMA.
+
+The algorithm maintains two buffers:
+- **Search buffer**: the portion of already-encoded data within the window.
+- **Look-ahead buffer**: the data yet to be encoded.
+
+At each step, it searches the search buffer for the longest match with the beginning of the look-ahead buffer and outputs a **token** `(offset, length, indicator)`:
+- `offset`: distance from the current position back to the start of the match.
+- `length`: how many characters are copied from the match.
+- `indicator`: the next character after the match (which does not appear in the search buffer).
+
+When no match is found, `offset = 0` and `length = 0`, and the indicator is simply the next literal character.
+
+## Signatures
+
+```rust
+pub struct LZ77Compressor { /* search_buffer_size */ }
+
+impl LZ77Compressor {
+    pub fn new(window_size: usize, lookahead_buffer_size: usize) -> Self
+    pub fn compress(&self, text: &str) -> Vec<Token>
+    pub fn decompress(&self, tokens: &[Token]) -> String
+}
+
+pub struct Token {
+    pub offset: usize,
+    pub length: usize,
+    pub indicator: char,
+}
+```
+
+`window_size` is the total sliding window size; `lookahead_buffer_size` must be strictly less than `window_size`. The `Default` implementation uses `window_size = 13` and `lookahead_buffer_size = 6`.
+
+## Code example
+
+```rust
+use the_algorithms_rust::compression::LZ77Compressor;
+
+let compressor = LZ77Compressor::new(13, 6);
+let text = "ababcbababaa";
+
+let compressed = compressor.compress(text);
+// Tokens: [(0,0,'a'), (0,0,'b'), (2,2,'c'), (4,3,'a'), (2,2,'a')]
+
+let decompressed = compressor.decompress(&compressed);
+assert_eq!(decompressed, text);
+```
+
+## Token format
+
+```rust
+impl fmt::Display for Token {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "({}, {}, {})", self.offset, self.length, self.indicator)
+    }
+}
+// Prints: "(2, 2, c)"
+```
+
+## Use cases
+
+LZ77 is most effective on data with long repeated substrings: source code, natural language text, binary formats with repeated headers, and log files. It is less effective on already-compressed data (e.g., JPEG, MP3) or random byte sequences.
+
+  </Accordion>
+
+  <Accordion title="Run-Length Encoding (RLE)">
+
+## How it works
+
+Run-length encoding is the simplest lossless compression scheme. It scans the input from left to right and replaces each consecutive run of identical characters with a `(character, count)` pair. It is most effective when the input contains long stretches of the same value, such as simple bitmap images, DNA sequences, or fax transmissions.
+
+RLE is often used as a post-processing step after the Burrows-Wheeler transform, which deliberately clusters identical characters together to create exactly the kind of runs RLE thrives on.
+
+## Signatures
+
+```rust
+pub fn run_length_encode(text: &str) -> Vec<(char, i32)>
+pub fn run_length_decode(encoded: &[(char, i32)]) -> String
+```
+
+## Code example
+
+```rust
+pub fn run_length_encode(text: &str) -> Vec<(char, i32)> {
+    let mut count = 1;
+    let mut encoded: Vec<(char, i32)> = vec![];
+
+    for (i, c) in text.chars().enumerate() {
+        if i + 1 < text.len() && c == text.chars().nth(i + 1).unwrap() {
+            count += 1;
+        } else {
+            encoded.push((c, count));
+            count = 1;
+        }
+    }
+
+    encoded
+}
+
+pub fn run_length_decode(encoded: &[(char, i32)]) -> String {
+    encoded
+        .iter()
+        .map(|x| (x.0).to_string().repeat(x.1 as usize))
+        .collect::<String>()
+}
+```
+
+## Usage
+
+```rust
+let encoded = run_length_encode("AAAABBBCCDAA");
+assert_eq!(encoded, [('A', 4), ('B', 3), ('C', 2), ('D', 1), ('A', 2)]);
+
+let decoded = run_length_decode(&encoded);
+assert_eq!(decoded, "AAAABBBCCDAA");
+```
+
+For strings with no repetition RLE expands the data (each character becomes a two-element pair), so it should only be applied when the input is known to have significant runs.
+
+  </Accordion>
+
+  <Accordion title="Burrows-Wheeler Transform (BWT)">
+
+## How it works
+
+The Burrows-Wheeler transform (BWT) is a **reversible preprocessing step** that rearranges a string to cluster identical characters together. This makes the output highly compressible by RLE or Move-to-Front followed by Huffman or arithmetic coding. The BWT is the core of the `bzip2` compression format.
+
+The transform works by:
+
+1. Generating all rotations of the input string.
+2. Sorting the rotations lexicographically.
+3. Taking the last character of each sorted rotation — this is the BWT output.
+4. Recording the row index of the original string in the sorted order so the transform can be reversed.
+
+The inverse reconstruction builds up all rotations character-by-character by prepending the BWT string repeatedly and sorting after each step.
+
+## Signatures
+
+```rust
+pub struct BwtResult {
+    pub bwt_string: String,
+    pub idx_original_string: usize,
+}
+
+pub fn all_rotations(s: &str) -> Vec<String>
+pub fn bwt_transform(s: &str) -> BwtResult
+pub fn reverse_bwt(bwt_string: &str, idx_original_string: usize) -> String
+```
+
+`bwt_transform` panics on empty input. `reverse_bwt` panics if `idx_original_string >= bwt_string.len()`.
+
+## Usage
+
+```rust
+let result = bwt_transform("^BANANA");
+assert_eq!(result.bwt_string, "BNN^AAA");
+assert_eq!(result.idx_original_string, 6);
+
+// Notice how the transformed string clusters similar characters (AAA, NN, B)
+// This makes it much more compressible by RLE.
+
+let original = reverse_bwt(&result.bwt_string, result.idx_original_string);
+assert_eq!(original, "^BANANA");
+```
+
+More examples:
+
+```rust
+bwt_transform("panamabanana").bwt_string // "mnpbnnaaaaaa"
+// Six consecutive 'a's — excellent for RLE
+```
+
+  </Accordion>
+
+  <Accordion title="Move-to-Front Transform (MTF)">
+
+## How it works
+
+The Move-to-Front transform is a preprocessing step frequently applied after the BWT. It maintains a list of all symbols in the alphabet. For each input character it outputs the **index** of that character in the current list, then moves the character to the front of the list.
+
+After BWT the input contains long runs of identical characters. MTF converts these runs into runs of small integers (typically many zeros), which entropy coders handle very efficiently.
+
+MTF is fully reversible: the decoder maintains the same list and applies the inverse mapping.
+
+## Signatures
+
+```rust
+pub fn move_to_front_encode(text: &str) -> Vec<u8>
+pub fn move_to_front_decode(encoded: &[u8]) -> String
+```
+
+The alphabet is initialized as all 256 byte values in order. The output is a `Vec<u8>` of indices.
+
+## Code example
+
+```rust
+pub fn move_to_front_encode(text: &str) -> Vec<u8> {
+    let mut char_table: Vec<char> = (0..=255).map(|ch| ch as u8 as char).collect();
+    let mut result = Vec::new();
+
+    for ch in text.chars() {
+        if let Some(position) = char_table.iter().position(|&x| x == ch) {
+            result.push(position as u8);
+            char_table.remove(position);
+            char_table.insert(0, ch);
+        }
+    }
+    result
+}
+```
+
+## Usage
+
+```rust
+// "banana" → [98, 98, 110, 1, 1, 1]
+// After the first 'a' is seen, subsequent 'a's become index 1 (small number).
+assert_eq!(move_to_front_encode("banana"), &[98, 98, 110, 1, 1, 1]);
+assert_eq!(move_to_front_decode(&[98, 98, 110, 1, 1, 1]), "banana");
+```
+
+## Pipeline: BWT → MTF → RLE → Huffman
+
+The MTF transform fits into the classic bzip2 pipeline:
+
+1. **BWT** clusters identical characters.
+2. **MTF** converts runs into small integers.
+3. **RLE** collapses runs of zeros.
+4. **Huffman** entropy-codes the result.
+
+  </Accordion>
+
+  <Accordion title="Peak Signal-to-Noise Ratio (PSNR)">
+
+## What it measures
+
+PSNR is a widely used metric for measuring the quality of a reconstructed or lossy-compressed image relative to the original. It is expressed in decibels (dB): higher values indicate less distortion and better quality.
+
+PSNR is defined as:
+
+```
+PSNR = 20 · log₁₀(MAX / √MSE)
+```
+
+where:
+- **MAX** is the maximum pixel value (255 for 8-bit images).
+- **MSE** is the mean squared error between the original and compressed pixel arrays.
+
+When MSE is zero (identical images) PSNR is `+∞`. Typical acceptable PSNR values for compressed images are 30–50 dB depending on application.
+
+<Info>
+  PSNR is a lossy-compression quality metric and does not itself perform compression. It is included in this module because it is commonly used to evaluate the quality of image compression algorithms.
+</Info>
+
+## Signature
+
+```rust
+pub fn peak_signal_to_noise_ratio(original: &[u8], compressed: &[u8]) -> f64
+```
+
+Both slices must have the same length (any channel layout is accepted — RGB, RGBA, grayscale). The function panics if lengths differ.
+
+## Code example
+
+```rust
+pub fn peak_signal_to_noise_ratio(original: &[u8], compressed: &[u8]) -> f64 {
+    assert_eq!(
+        original.len(),
+        compressed.len(),
+        "original and compressed images must have the same number of pixels"
+    );
+
+    let mse: f64 = original
+        .iter()
+        .zip(compressed.iter())
+        .map(|(&o, &c)| {
+            let diff = o as f64 - c as f64;
+            diff * diff
+        })
+        .sum::<f64>()
+        / original.len() as f64;
+
+    if mse == 0.0 {
+        return f64::INFINITY;
+    }
+
+    20.0 * (255.0_f64 / mse.sqrt()).log10()
+}
+```
+
+## Usage
+
+```rust
+// Identical images → infinite PSNR
+let img = vec![100u8, 150, 200, 50, 75, 25];
+assert_eq!(peak_signal_to_noise_ratio(&img, &img), f64::INFINITY);
+
+// Single pixel off by 1 → PSNR ≈ 48.13 dB
+let original   = vec![0u8];
+let compressed = vec![1u8];
+let psnr = peak_signal_to_noise_ratio(&original, &compressed);
+// psnr ≈ 48.13 dB  (= 20 · log₁₀(255))
+
+// Uniform noise of 10 → PSNR ≈ 28.13 dB
+let original   = vec![0u8; 16];
+let compressed = vec![10u8; 16];
+let psnr = peak_signal_to_noise_ratio(&original, &compressed);
+// psnr ≈ 28.13 dB
+```
+
+  </Accordion>
+</AccordionGroup>

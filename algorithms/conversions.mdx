@@ -1,0 +1,251 @@
+---
+title: "Conversions"
+description: "Number base conversions, physical unit conversions, color space conversions, and other format transformations in Rust."
+keywords: ["conversions", "rust", "binary", "hexadecimal", "temperature", "RGB", "roman numerals", "IPv4", "polar coordinates"]
+---
+
+Over 25 conversion functions grouped into number bases, physical units, color spaces, and miscellaneous formats. All conversions are pure functions with no side effects.
+
+<Tabs>
+  <Tab title="Number bases">
+
+## Binary ↔ decimal ↔ hexadecimal ↔ octal
+
+Twelve pairwise conversion functions cover all combinations of the four standard bases. The table below lists each function's signature.
+
+| From → To | Function |
+|-----------|----------|
+| Decimal → Binary | `decimal_to_binary(n: u64) -> String` |
+| Decimal → Hexadecimal | `decimal_to_hexadecimal(n: u64) -> String` |
+| Decimal → Octal | `decimal_to_octal(n: u64) -> String` |
+| Binary → Decimal | `binary_to_decimal(s: &str) -> u64` |
+| Binary → Hexadecimal | `binary_to_hexadecimal(s: &str) -> String` |
+| Binary → Octal | `binary_to_octal(s: &str) -> String` |
+| Hexadecimal → Binary | `hexadecimal_to_binary(s: &str) -> String` |
+| Hexadecimal → Decimal | `hexadecimal_to_decimal(s: &str) -> u64` |
+| Hexadecimal → Octal | `hexadecimal_to_octal(s: &str) -> String` |
+| Octal → Binary | `octal_to_binary(s: &str) -> String` |
+| Octal → Decimal | `octal_to_decimal(s: &str) -> u64` |
+| Octal → Hexadecimal | `octal_to_hexadecimal(s: &str) -> String` |
+
+**Example: decimal to binary**
+
+```rust
+pub fn decimal_to_binary(base_num: u64) -> String
+```
+
+Extracts bits by repeatedly taking `num % 2`, then reverses the result.
+
+```rust
+use the_algorithms_rust::conversions::decimal_to_binary;
+
+assert_eq!(decimal_to_binary(542), "1000011110");
+assert_eq!(decimal_to_binary(92),  "1011100");
+```
+
+  </Tab>
+  <Tab title="Unit conversions">
+
+## Temperature
+
+Converts between eight temperature scales using Kelvin as the intermediary.
+
+```rust
+pub enum TemperatureUnit {
+    Kelvin, Celsius, Fahrenheit, Rankine,
+    Delisle, Newton, Reaumur, Romer,
+}
+
+pub fn convert_temperature(
+    value: f64,
+    from: TemperatureUnit,
+    to: TemperatureUnit,
+) -> f64
+```
+
+All scale pairs are supported through a two-step conversion: input → Kelvin → output. Round-trip conversions are exact within floating-point precision (`< 1e-10`).
+
+```rust
+use the_algorithms_rust::conversions::{convert_temperature, TemperatureUnit};
+
+// Celsius to Fahrenheit
+let f = convert_temperature(100.0, TemperatureUnit::Celsius, TemperatureUnit::Fahrenheit);
+assert_eq!(f, 212.0);
+
+// Absolute zero
+let c = convert_temperature(0.0, TemperatureUnit::Kelvin, TemperatureUnit::Celsius);
+assert_eq!(c, -273.15);
+```
+
+<Note>
+The Delisle scale is inverted — higher values represent colder temperatures. 100 °C = 0 °De; 0 °C = 150 °De.
+</Note>
+
+---
+
+## Length
+
+Converts between eight length units using meters as the base unit.
+
+```rust
+pub enum LengthUnit {
+    Millimeter, Centimeter, Meter, Kilometer,
+    Inch, Foot, Yard, Mile,
+}
+
+pub fn length_conversion(input: f64, from: LengthUnit, to: LengthUnit) -> f64
+```
+
+```rust
+use the_algorithms_rust::conversions::{length_conversion, LengthUnit};
+
+// 1 mile in kilometers
+let km = length_conversion(1.0, LengthUnit::Mile, LengthUnit::Kilometer);
+// km ≈ 1.609
+```
+
+---
+
+## Weight, speed, energy, pressure, volume, time
+
+Five additional unit conversion modules follow the same pattern: an enum of units and a single conversion function that converts via an SI base unit.
+
+| Module | Base unit | Units available |
+|--------|-----------|----------------|
+| Weight | Kilograms | Milligram, Gram, Kilogram, Tonne, Ounce, Pound, Stone |
+| Speed | m/s | m/s, km/h, mph, knots, ft/s |
+| Energy | Joules | Joule, Kilojoule, Calorie, Kilocalorie, Wh, kWh, BTU |
+| Pressure | Pascals | Pascal, Kilopascal, Bar, PSI, Atmosphere, mmHg |
+| Volume | Liters | Milliliter, Liter, Gallon, Quart, Pint, Cup, Fluid ounce |
+| Time | Seconds | Nanosecond, Microsecond, Millisecond, Second, Minute, Hour, Day, Week, Year |
+
+  </Tab>
+  <Tab title="Color conversions">
+
+## RGB ↔ CMYK
+
+Converts between the RGB additive color model (red/green/blue, 0–255 each) and the CMYK subtractive model (cyan/magenta/yellow/black, 0–100 each).
+
+```rust
+pub fn rgb_to_cmyk(rgb: (u8, u8, u8)) -> (u8, u8, u8, u8)
+// Returns (C, M, Y, K) in the range 0–100
+```
+
+The conversion scales RGB from `[0, 255]` to `[0, 1]`, computes K as `1 - max(R, G, B)`, then derives C, M, Y. Pure black `(0, 0, 0)` is correctly mapped to `(0, 0, 0, 100)`.
+
+```rust
+use the_algorithms_rust::conversions::rgb_to_cmyk;
+
+assert_eq!(rgb_to_cmyk((255, 255, 255)), (0, 0, 0, 0));   // white
+assert_eq!(rgb_to_cmyk((0, 0, 0)),       (0, 0, 0, 100)); // black
+assert_eq!(rgb_to_cmyk((255, 0, 0)),     (0, 100, 100, 0)); // red
+```
+
+---
+
+## RGB ↔ HSV
+
+Converts between the RGB model and HSV (Hue 0–360°, Saturation 0–1, Value 0–1). Both directions return `Result` for input validation.
+
+```rust
+pub struct Rgb { pub red: u8, pub green: u8, pub blue: u8 }
+pub struct Hsv { pub hue: f64, pub saturation: f64, pub value: f64 }
+
+pub fn hsv_to_rgb(hue: f64, saturation: f64, value: f64) -> Result<Rgb, ColorError>
+pub fn rgb_to_hsv(red: u8, green: u8, blue: u8) -> Result<Hsv, ColorError>
+```
+
+`ColorError` variants: `InvalidHue`, `InvalidSaturation`, `InvalidValue`.
+
+`Hsv::new` validates all three components on construction. Two HSV values can be compared approximately with `Hsv::approximately_equal(&other)` (tolerances: hue ±0.2°, saturation/value ±0.002).
+
+```rust
+use the_algorithms_rust::conversions::{hsv_to_rgb, rgb_to_hsv};
+
+// Pure red in HSV
+let rgb = hsv_to_rgb(0.0, 1.0, 1.0).unwrap();
+assert_eq!((rgb.red, rgb.green, rgb.blue), (255, 0, 0));
+
+// Round-trip
+let hsv = rgb_to_hsv(255, 0, 0).unwrap();
+assert!((hsv.hue - 0.0).abs() < 0.2);
+assert!((hsv.saturation - 1.0).abs() < 0.002);
+```
+
+  </Tab>
+  <Tab title="Other conversions">
+
+## IPv4 ↔ decimal
+
+Converts IPv4 addresses between dotted-decimal string form and `u32` integer representation.
+
+```rust
+pub fn ipv4_to_decimal(ipv4_address: &str) -> Result<u32, Ipv4Error>
+pub fn alt_ipv4_to_decimal(ipv4_address: &str) -> Result<u32, Ipv4Error>
+pub fn decimal_to_ipv4(decimal_ipv4: u32) -> Result<String, Ipv4Error>
+```
+
+`Ipv4Error` variants: `InvalidFormat` (not four octets), `InvalidOctet` (value > 255), `ParseError` (non-numeric). `alt_ipv4_to_decimal` uses hex string concatenation as an alternative implementation.
+
+```rust
+use the_algorithms_rust::conversions::{ipv4_to_decimal, decimal_to_ipv4};
+
+assert_eq!(ipv4_to_decimal("192.168.0.1").unwrap(), 3232235521);
+assert_eq!(decimal_to_ipv4(3232235521).unwrap(), "192.168.0.1");
+```
+
+---
+
+## Roman numerals ↔ integer
+
+Bidirectional conversion between Roman numerals and unsigned integers in the range 1–3999. Input to `roman_to_int` is case-insensitive.
+
+```rust
+pub fn roman_to_int(roman: &str) -> Result<u32, String>
+pub fn int_to_roman(number: u32) -> Result<String, String>
+```
+
+Both return `Err` for out-of-range inputs (0 or > 3999 for `int_to_roman`; invalid characters or result out of range for `roman_to_int`).
+
+```rust
+use the_algorithms_rust::conversions::{roman_to_int, int_to_roman};
+
+assert_eq!(roman_to_int("CLIV").unwrap(), 154);
+assert_eq!(int_to_roman(1990).unwrap(), "MCMXC");
+
+// Case-insensitive input
+assert_eq!(roman_to_int("mIx").unwrap(), 1009);
+```
+
+---
+
+## Rectangular ↔ polar coordinates
+
+Converts a 2D Cartesian point `(x, y)` to polar form `(r, θ)` where r is the magnitude and θ is the angle in degrees. Results are rounded to two decimal places.
+
+```rust
+pub fn rectangular_to_polar(real: f64, imag: f64) -> (f64, f64)
+// Returns (magnitude, angle_degrees)
+```
+
+Uses `atan2(y, x)` for correct quadrant handling.
+
+```rust
+use the_algorithms_rust::conversions::rectangular_to_polar;
+
+assert_eq!(rectangular_to_polar(5.0, -5.0),  (7.07, -45.0));
+assert_eq!(rectangular_to_polar(-1.0, 1.0),  (1.41, 135.0));
+```
+
+---
+
+## Order of magnitude
+
+Converts a number to its order of magnitude representation (engineering notation), such as expressing `1_000_000` as `1e6`.
+
+```rust
+// Available in the_algorithms_rust::conversions::order_of_magnitude_conversion
+```
+
+  </Tab>
+</Tabs>

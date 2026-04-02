@@ -1,0 +1,465 @@
+---
+title: "Sorting Algorithms"
+description: "Comprehensive reference for all 30+ sorting algorithm implementations in TheAlgorithms/Rust, including function signatures, complexity analysis, and real code examples."
+keywords: ["sorting", "algorithms", "rust", "bubble sort", "merge sort", "quick sort", "heap sort", "radix sort", "tim sort"]
+---
+
+Sorting algorithms in this collection operate on mutable slices (`&mut [T]`) and sort in-place unless otherwise noted. All generic algorithms are constrained by Rust trait bounds that guarantee the comparison and copy semantics required for correct behaviour.
+
+<Note>
+Most generic sorting functions require `T: Ord`, which means the type must implement total ordering via `std::cmp::Ord`. Some algorithms additionally require `T: Copy` because they create temporary copies of elements during merge steps (e.g., `top_down_merge_sort`, `insertion_sort`, `tim_sort`). Non-generic algorithms such as `radix_sort`, `counting_sort`, and `bucket_sort` operate on concrete integer types (`u64`, `u32`, `usize`) because they rely on the numeric structure of the data rather than comparisons alone.
+</Note>
+
+## Complexity overview
+
+<Tabs>
+  <Tab title="Comparison-based O(n log n)">
+
+These algorithms sort by comparing elements. Their average and worst-case time complexity is O(n log n).
+
+| Algorithm | Average | Worst | Space | Stable | Notes |
+|---|---|---|---|---|---|
+| `top_down_merge_sort` | O(n log n) | O(n log n) | O(n) | Yes | Recursive divide-and-conquer |
+| `bottom_up_merge_sort` | O(n log n) | O(n log n) | O(n) | Yes | Iterative, avoids recursion stack |
+| `quick_sort` | O(n log n) | O(n²) | O(log n) | No | Last-element pivot with tail-call optimisation |
+| `quick_sort_3_ways` | O(n log n) | O(n²) | O(log n) | No | Dutch-flag partition, fast on many duplicates |
+| `heap_sort` | O(n log n) | O(n log n) | O(1) | No | Supports ascending and descending order |
+| `tim_sort` | O(n log n) | O(n log n) | O(n) | Yes | Hybrid merge+insertion, real-world data optimised |
+| `intro_sort` | O(n log n) | O(n log n) | O(log n) | No | Switches to heap sort when recursion depth exceeded |
+| `shell_sort` | O(n log n) | O(n²) | O(1) | No | Gap-sequence insertion sort |
+| `tree_sort` | O(n log n) | O(n²) | O(n) | Yes | Binary search tree intermediate structure |
+| `patience_sort` | O(n log n) | O(n log n) | O(n) | Yes | Based on patience card game |
+
+### Merge sort
+
+`top_down_merge_sort` divides the slice recursively and merges sorted halves. `bottom_up_merge_sort` achieves the same result iteratively by doubling the subarray size each pass.
+
+Both variants require `T: Ord + Copy` because the merge step copies elements out of the slice into temporary `Vec`s before writing them back.
+
+```rust
+pub fn top_down_merge_sort<T: Ord + Copy>(arr: &mut [T]) {
+    if arr.len() > 1 {
+        let mid = arr.len() / 2;
+        top_down_merge_sort(&mut arr[..mid]);
+        top_down_merge_sort(&mut arr[mid..]);
+        merge(arr, mid);
+    }
+}
+
+pub fn bottom_up_merge_sort<T: Copy + Ord>(a: &mut [T]) {
+    if a.len() > 1 {
+        let len: usize = a.len();
+        let mut sub_array_size: usize = 1;
+        while sub_array_size < len {
+            let mut start_index: usize = 0;
+            while len - start_index > sub_array_size {
+                let end_idx: usize = if start_index + 2 * sub_array_size > len {
+                    len
+                } else {
+                    start_index + 2 * sub_array_size
+                };
+                merge(&mut a[start_index..end_idx], sub_array_size);
+                start_index = end_idx;
+            }
+            sub_array_size *= 2;
+        }
+    }
+}
+```
+
+### Quick sort
+
+`quick_sort` uses a last-element pivot. The internal `_quick_sort` uses tail-call optimisation: it recurses into the smaller partition and loops over the larger, bounding the call stack to O(log n).
+
+```rust
+pub fn quick_sort<T: Ord>(arr: &mut [T]) {
+    let len = arr.len();
+    if len > 1 {
+        _quick_sort(arr, 0, len - 1);
+    }
+}
+```
+
+`quick_sort_3_ways` uses a randomised pivot and the three-way Dutch-flag partition, making it particularly efficient when many elements are equal.
+
+```rust
+pub fn quick_sort_3_ways<T: Ord>(arr: &mut [T]) {
+    let len = arr.len();
+    if len > 1 {
+        _quick_sort_3_ways(arr, 0, len - 1);
+    }
+}
+```
+
+### Heap sort
+
+`heap_sort` builds a max-heap (for ascending) or min-heap (for descending), then extracts elements from the root. The `ascending` parameter controls the ordering direction.
+
+```rust
+pub fn heap_sort<T: Ord>(arr: &mut [T], ascending: bool) {
+    if arr.len() <= 1 {
+        return;
+    }
+    build_heap(arr, ascending);
+    let mut end = arr.len() - 1;
+    while end > 0 {
+        arr.swap(0, end);
+        heapify(&mut arr[..end], 0, ascending);
+        end -= 1;
+    }
+}
+```
+
+Usage:
+
+```rust
+let mut data = vec![9, 8, 7, 6, 5];
+heap_sort(&mut data, true);   // ascending:  [5, 6, 7, 8, 9]
+heap_sort(&mut data, false);  // descending: [9, 8, 7, 6, 5]
+```
+
+### Tim sort
+
+`tim_sort` is a hybrid of insertion sort and merge sort, designed to perform well on real-world data that often contains already-ordered runs. The minimum run length is derived from the array size.
+
+```rust
+pub fn tim_sort<T: Ord + Copy>(arr: &mut [T]) {
+    let n = arr.len();
+    let min_run = compute_min_run_length(MIN_MERGE);
+
+    // Perform insertion sort on small subarrays
+    let mut i = 0;
+    while i < n {
+        insertion_sort(&mut arr[i..cmp::min(i + MIN_MERGE, n)]);
+        i += min_run;
+    }
+
+    // Merge sorted subarrays
+    let mut size = min_run;
+    while size < n {
+        let mut left = 0;
+        while left < n {
+            let mid = left + size - 1;
+            let right = cmp::min(left + 2 * size - 1, n - 1);
+            if mid < right {
+                merge(arr, left, mid, right);
+            }
+            left += 2 * size;
+        }
+        size *= 2;
+    }
+}
+```
+
+### Intro sort
+
+`intro_sort` starts as quick sort but switches to heap sort when recursion depth exceeds `2 * log2(n)`, and falls back to insertion sort for subarrays of 16 or fewer elements.
+
+```rust
+pub fn intro_sort<T: Ord>(arr: &mut [T]) {
+    let len = arr.len();
+    let max_depth = (2.0 * len as f64).log2() as usize + 1;
+    intro_sort_recursive(arr, max_depth);
+}
+```
+
+  </Tab>
+  <Tab title="Simple O(n²)">
+
+These algorithms are simple to understand but scale poorly. They are appropriate for small inputs or nearly-sorted data.
+
+| Algorithm | Average | Worst | Space | Stable | Notes |
+|---|---|---|---|---|---|
+| `bubble_sort` | O(n²) | O(n²) | O(1) | Yes | Early-exit optimisation on sorted input |
+| `insertion_sort` | O(n²) | O(n²) | O(1) | Yes | Efficient on nearly-sorted data |
+| `selection_sort` | O(n²) | O(n²) | O(1) | No | Minimises the number of swaps |
+| `cocktail_shaker_sort` | O(n²) | O(n²) | O(1) | Yes | Bidirectional bubble sort |
+| `comb_sort` | O(n²) | O(n²) | O(1) | No | Bubble sort with gap sequences |
+| `gnome_sort` | O(n²) | O(n²) | O(1) | Yes | One swap at a time |
+| `odd_even_sort` | O(n²) | O(n²) | O(1) | Yes | Parallel-friendly bubble variant |
+| `exchange_sort` | O(n²) | O(n²) | O(1) | No | Compare-and-swap every pair |
+| `cycle_sort` | O(n²) | O(n²) | O(1) | No | Minimises total writes |
+| `pancake_sort` | O(n²) | O(n²) | O(1) | No | Uses prefix reversals |
+| `stooge_sort` | O(n^2.71) | O(n^2.71) | O(n) | No | Recursive, for demonstration |
+| `bogo_sort` | O(n·n!) | O(∞) | O(1) | No | Random shuffle, never use in production |
+
+### Bubble sort
+
+`bubble_sort` uses an early-exit flag (`sorted`) to terminate in O(n) time when the input is already sorted.
+
+```rust
+pub fn bubble_sort<T: Ord>(arr: &mut [T]) {
+    if arr.is_empty() {
+        return;
+    }
+    let mut sorted = false;
+    let mut n = arr.len();
+    while !sorted {
+        sorted = true;
+        for i in 0..n - 1 {
+            if arr[i] > arr[i + 1] {
+                arr.swap(i, i + 1);
+                sorted = false;
+            }
+        }
+        n -= 1;
+    }
+}
+```
+
+### Insertion sort
+
+`insertion_sort` copies the current element and shifts larger elements one position to the right, then places the copy in its correct position.
+
+```rust
+pub fn insertion_sort<T: Ord + Copy>(arr: &mut [T]) {
+    for i in 1..arr.len() {
+        let mut j = i;
+        let cur = arr[i];
+        while j > 0 && cur < arr[j - 1] {
+            arr[j] = arr[j - 1];
+            j -= 1;
+        }
+        arr[j] = cur;
+    }
+}
+```
+
+### Selection sort
+
+```rust
+pub fn selection_sort<T: Ord>(arr: &mut [T]) {
+    let len = arr.len();
+    for left in 0..len {
+        let mut smallest = left;
+        for right in (left + 1)..len {
+            if arr[right] < arr[smallest] {
+                smallest = right;
+            }
+        }
+        arr.swap(smallest, left);
+    }
+}
+```
+
+### Shell sort
+
+`shell_sort` generalises insertion sort by comparing elements separated by a shrinking gap, reducing the number of shifts needed.
+
+```rust
+pub fn shell_sort<T: Ord + Copy>(values: &mut [T]) {
+    let mut count_sublist = values.len() / 2;
+    while count_sublist > 0 {
+        for pos_start in 0..count_sublist {
+            insertion(values, pos_start, count_sublist);
+        }
+        count_sublist /= 2;
+    }
+}
+```
+
+  </Tab>
+  <Tab title="Non-comparison / Linear">
+
+These algorithms sort without comparing elements directly. They exploit the structure of the data (integer digits, value ranges) to achieve linear time, but they have stronger constraints on element types.
+
+| Algorithm | Average | Worst | Space | Stable | Input constraint |
+|---|---|---|---|---|---|
+| `radix_sort` | O((n + b) · log_b(k)) | O((n + b) · log_b(k)) | O(n + b) | Yes | `u64` only |
+| `counting_sort` | O(n + maxval) | O(n + maxval) | O(maxval) | Yes | `u32` only |
+| `generic_counting_sort` | O(n + maxval) | O(n + maxval) | O(maxval) | Yes | Unsigned integer types |
+| `bucket_sort` | O(n + k) | O(n²) | O(n + k) | Yes | `usize` only; returns new `Vec` |
+| `bead_sort` | O(n · max) | O(n · max) | O(n · max) | Yes | Non-negative integers |
+| `pigeonhole_sort` | O(n + k) | O(n + k) | O(k) | Yes | Integer types |
+| `sleep_sort` | O(n · max) | O(n · max) | O(n) | No | Positive integers; thread-based |
+
+### Radix sort
+
+`radix_sort` performs counting sort digit by digit from least to most significant. The radix is chosen as the next power of two close to `arr.len()` for optimal runtime.
+
+```rust
+pub fn radix_sort(arr: &mut [u64]) {
+    let max: usize = match arr.iter().max() {
+        Some(&x) => x as usize,
+        None => return,
+    };
+    // Make radix a power of 2 close to arr.len() for optimal runtime
+    let radix = arr.len().next_power_of_two();
+    let mut place = 1;
+    while place <= max {
+        let digit_of = |x| x as usize / place % radix;
+        let mut counter = vec![0; radix];
+        for &x in arr.iter() {
+            counter[digit_of(x)] += 1;
+        }
+        for i in 1..radix {
+            counter[i] += counter[i - 1];
+        }
+        for &x in arr.to_owned().iter().rev() {
+            counter[digit_of(x)] -= 1;
+            arr[counter[digit_of(x)]] = x;
+        }
+        place *= radix;
+    }
+}
+```
+
+### Counting sort
+
+`counting_sort` tallies occurrences of each value up to `maxval`, then overwrites the slice in order.
+
+```rust
+pub fn counting_sort(arr: &mut [u32], maxval: usize) {
+    let mut occurences: Vec<usize> = vec![0; maxval + 1];
+    for &data in arr.iter() {
+        occurences[data as usize] += 1;
+    }
+    let mut i = 0;
+    for (data, &number) in occurences.iter().enumerate() {
+        for _ in 0..number {
+            arr[i] = data as u32;
+            i += 1;
+        }
+    }
+}
+```
+
+`generic_counting_sort` extends this to any unsigned type that satisfies `T: Into<u64> + From<u8> + AddAssign + Copy`.
+
+```rust
+pub fn generic_counting_sort<T: Into<u64> + From<u8> + AddAssign + Copy>(
+    arr: &mut [T],
+    maxval: usize,
+)
+```
+
+### Bucket sort
+
+`bucket_sort` distributes elements into `n + 1` buckets, sorts each bucket with `insertion_sort`, then concatenates the results. It returns a new `Vec` rather than sorting in-place.
+
+```rust
+pub fn bucket_sort(arr: &[usize]) -> Vec<usize> {
+    if arr.is_empty() {
+        return vec![];
+    }
+    let max = *arr.iter().max().unwrap();
+    let len = arr.len();
+    let mut buckets = vec![vec![]; len + 1];
+    for x in arr {
+        buckets[len * *x / max].push(*x);
+    }
+    for bucket in buckets.iter_mut() {
+        super::insertion_sort(bucket);
+    }
+    let mut result = vec![];
+    for bucket in buckets {
+        for x in bucket {
+            result.push(x);
+        }
+    }
+    result
+}
+```
+
+  </Tab>
+</Tabs>
+
+## Complete algorithm listing
+
+<AccordionGroup>
+  <Accordion title="Comparison-based O(n log n)">
+
+| Module | Public function | Signature |
+|---|---|---|
+| `merge_sort` | `top_down_merge_sort` | `fn top_down_merge_sort<T: Ord + Copy>(arr: &mut [T])` |
+| `merge_sort` | `bottom_up_merge_sort` | `fn bottom_up_merge_sort<T: Copy + Ord>(a: &mut [T])` |
+| `quick_sort` | `quick_sort` | `fn quick_sort<T: Ord>(arr: &mut [T])` |
+| `quick_sort` | `partition` | `fn partition<T: PartialOrd>(arr: &mut [T], lo: usize, hi: usize) -> usize` |
+| `quick_sort_3_ways` | `quick_sort_3_ways` | `fn quick_sort_3_ways<T: Ord>(arr: &mut [T])` |
+| `heap_sort` | `heap_sort` | `fn heap_sort<T: Ord>(arr: &mut [T], ascending: bool)` |
+| `tim_sort` | `tim_sort` | `fn tim_sort<T: Ord + Copy>(arr: &mut [T])` |
+| `intro_sort` | `intro_sort` | `fn intro_sort<T: Ord>(arr: &mut [T])` |
+| `shell_sort` | `shell_sort` | `fn shell_sort<T: Ord + Copy>(values: &mut [T])` |
+| `tree_sort` | `tree_sort` | `fn tree_sort<T: Ord>(arr: &mut [T])` |
+| `patience_sort` | `patience_sort` | `fn patience_sort<T: Ord + Clone>(arr: &mut [T])` |
+| `binary_insertion_sort` | `binary_insertion_sort` | `fn binary_insertion_sort<T: Ord>(arr: &mut [T])` |
+
+  </Accordion>
+  <Accordion title="Simple O(n²)">
+
+| Module | Public function | Signature |
+|---|---|---|
+| `bubble_sort` | `bubble_sort` | `fn bubble_sort<T: Ord>(arr: &mut [T])` |
+| `insertion_sort` | `insertion_sort` | `fn insertion_sort<T: Ord + Copy>(arr: &mut [T])` |
+| `selection_sort` | `selection_sort` | `fn selection_sort<T: Ord>(arr: &mut [T])` |
+| `cocktail_shaker_sort` | `cocktail_shaker_sort` | `fn cocktail_shaker_sort<T: Ord>(arr: &mut [T])` |
+| `comb_sort` | `comb_sort` | `fn comb_sort<T: Ord>(arr: &mut [T])` |
+| `gnome_sort` | `gnome_sort` | `fn gnome_sort<T: Ord>(arr: &mut [T])` |
+| `odd_even_sort` | `odd_even_sort` | `fn odd_even_sort<T: Ord>(arr: &mut [T])` |
+| `exchange_sort` | `exchange_sort` | `fn exchange_sort<T: Ord>(arr: &mut [T])` |
+| `cycle_sort` | `cycle_sort` | `fn cycle_sort<T: Ord>(arr: &mut [T])` |
+| `pancake_sort` | `pancake_sort` | `fn pancake_sort<T: Ord>(arr: &mut [T])` |
+| `stooge_sort` | `stooge_sort` | `fn stooge_sort<T: Ord>(arr: &mut [T])` |
+| `bogo_sort` | `bogo_sort` | `fn bogo_sort<T: Ord>(arr: &mut [T])` |
+
+  </Accordion>
+  <Accordion title="Non-comparison / linear">
+
+| Module | Public function | Signature |
+|---|---|---|
+| `radix_sort` | `radix_sort` | `fn radix_sort(arr: &mut [u64])` |
+| `counting_sort` | `counting_sort` | `fn counting_sort(arr: &mut [u32], maxval: usize)` |
+| `counting_sort` | `generic_counting_sort` | `fn generic_counting_sort<T: Into<u64> + From<u8> + AddAssign + Copy>(arr: &mut [T], maxval: usize)` |
+| `bucket_sort` | `bucket_sort` | `fn bucket_sort(arr: &[usize]) -> Vec<usize>` |
+| `bead_sort` | `bead_sort` | `fn bead_sort(arr: &[usize]) -> Vec<usize>` |
+| `pigeonhole_sort` | `pigeonhole_sort` | `fn pigeonhole_sort(arr: &mut [i32])` |
+| `sleep_sort` | `sleep_sort` | `fn sleep_sort(arr: &[u32]) -> Vec<u32>` |
+
+  </Accordion>
+  <Accordion title="Specialised / network">
+
+| Module | Public function | Description |
+|---|---|---|
+| `bitonic_sort` | `bitonic_sort` | Sorting network; input length must be a power of two |
+| `bingo_sort` | `bingo_sort` | Selection sort variant that groups equal elements |
+| `dutch_national_flag_sort` | `dutch_national_flag_sort` | Three-way partition for values in {0, 1, 2} |
+| `wave_sort` | `wave_sort` | Rearranges into a wave pattern |
+| `wiggle_sort` | `wiggle_sort` | Rearranges so `arr[0] < arr[1] > arr[2] < arr[3]…` |
+
+  </Accordion>
+</AccordionGroup>
+
+## Trait bound quick reference
+
+<Note>
+When writing generic code that calls these algorithms, match your type bounds to the function's requirements:
+
+- **`T: Ord`** — required by most comparison-based algorithms. Covers all primitive integer and char types, `String`, and `&str`.
+- **`T: Ord + Copy`** — required when the algorithm makes temporary copies during merging (`insertion_sort`, `top_down_merge_sort`, `bottom_up_merge_sort`, `tim_sort`, `shell_sort`). Excludes heap-allocated types like `String` unless you use `Clone` variants.
+- **`T: PartialOrd`** — used by `partition` (from `quick_sort`), which accepts floating-point types that do not implement `Ord`.
+- **Concrete types** — `radix_sort` takes `&mut [u64]`; `counting_sort` takes `&mut [u32]`; `bucket_sort` takes `&[usize]`. These cannot be made generic without losing their linear-time properties.
+</Note>
+
+## Testing utilities
+
+The `sort_utils` module (compiled only under `#[cfg(test)]`) provides helpers for generating test data:
+
+```rust
+// Generate n random i32 values in [range_l, range_r]
+pub fn generate_random_vec(n: u32, range_l: i32, range_r: i32) -> Vec<i32>
+
+// Generate a nearly-ordered vec with swap_times random swaps applied
+pub fn generate_nearly_ordered_vec(n: u32, swap_times: u32) -> Vec<i32>
+
+// Generate an ascending vec with no swaps
+pub fn generate_ordered_vec(n: u32) -> Vec<i32>
+
+// Generate a descending vec
+pub fn generate_reverse_ordered_vec(n: u32) -> Vec<i32>
+
+// Generate n values from a pool of unique_elements distinct values
+pub fn generate_repeated_elements_vec(n: u32, unique_elements: u8) -> Vec<i32>
+
+// Run a closure and print its elapsed time
+pub fn log_timed<F: FnOnce()>(test_name: &str, f: F)
+```

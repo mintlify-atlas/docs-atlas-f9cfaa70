@@ -1,0 +1,378 @@
+---
+title: "Bit Manipulation"
+description: "Efficient bit-level operations on integers, including counting, shifting, Gray codes, and binary representations."
+keywords: ["bit manipulation", "rust", "bitwise", "binary", "hamming distance", "gray code", "two's complement"]
+---
+
+Sixteen bit manipulation algorithms operating on integer types. All run in O(1) or O(k) time where k is the number of set bits, and use no heap allocations.
+
+## Quick-reference table
+
+| Operation | Function | Time |
+|-----------|----------|------|
+| Count set bits (popcount) | `count_set_bits(n: usize) -> usize` | O(k) |
+| Hamming distance (integers) | `hamming_distance(a: u64, b: u64) -> u64` | O(k) |
+| Hamming distance (strings) | `hamming_distance_str(a: &str, b: &str) -> u64` | O(n) |
+| Is power of two | `is_power_of_two(n: i32) -> Result<bool, String>` | O(1) |
+| Highest set bit position | `find_highest_set_bit(n: usize) -> Option<usize>` | O(log n) |
+| Find missing number (XOR) | `find_missing_number(nums: &[i32]) -> Result<i32, String>` | O(n) |
+| N-bit Gray code sequence | `generate_gray_code(n: usize) -> Result<Vec<String>, GrayCodeError>` | O(2ⁿ) |
+| Previous power of two | `find_previous_power_of_two(n: i32) -> Result<u32, String>` | O(log n) |
+| Reverse 32 bits | `reverse_bits(n: u32) -> u32` | O(1) |
+| Rightmost set bit position | `index_of_rightmost_set_bit(n: i32) -> Result<u32, String>` | O(1) |
+| Add without `+` operator | `add_two_integers(a: isize, b: isize) -> isize` | O(k) |
+| Swap odd/even bits | `swap_odd_even_bits(n: u32) -> u32` | O(1) |
+| Count trailing zeros | `binary_count_trailing_zeros(n: u64) -> u32` | O(1) |
+| Two's complement string | `twos_complement(n: i32) -> Result<String, String>` | O(log n) |
+| Find unique number (XOR) | `find_unique_number(arr: &[i32]) -> Result<i32, String>` | O(n) |
+| Binary coded decimal | `binary_coded_decimal(n: i32) -> String` | O(digits) |
+| Logical left shift | `logical_left_shift(n: i32, s: i32) -> Result<String, String>` | O(1) |
+| Logical right shift | `logical_right_shift(n: i32, s: i32) -> Result<String, String>` | O(1) |
+| Arithmetic right shift | `arithmetic_right_shift(n: i32, s: i32) -> Result<String, String>` | O(1) |
+| Arithmetic left shift | `arithmetic_left_shift(n: i32, s: i32) -> Result<String, String>` | O(1) |
+
+---
+
+<AccordionGroup>
+  <Accordion title="Counting bits">
+
+### Count set bits
+
+Uses Brian Kernighan's algorithm: repeatedly clears the lowest set bit with `n &= n - 1` until zero.
+
+```rust
+pub fn count_set_bits(mut n: usize) -> usize
+```
+
+```rust
+use the_algorithms_rust::bit_manipulation::count_set_bits;
+
+assert_eq!(count_set_bits(0), 0);
+assert_eq!(count_set_bits(0b10101010), 4);
+assert_eq!(count_set_bits(usize::MAX), usize::BITS as usize);
+```
+
+**Trick:** `n & (n - 1)` clears the least significant set bit in O(1). Iterating this until zero gives a loop that runs exactly k times, where k is the number of set bits.
+
+---
+
+### Hamming distance
+
+The number of bit positions where two values differ. For integers, computed as the popcount of their XOR; for strings, by counting differing characters at each position.
+
+```rust
+pub fn hamming_distance(a: u64, b: u64) -> u64
+
+pub fn hamming_distance_str(a: &str, b: &str) -> u64
+// Panics if strings have different lengths
+```
+
+```rust
+use the_algorithms_rust::bit_manipulation::{hamming_distance, hamming_distance_str};
+
+assert_eq!(hamming_distance(11, 2), 2);   // 1011 XOR 0010 = 1001 → 2 bits
+assert_eq!(hamming_distance_str("1101", "1111"), 1);
+```
+
+  </Accordion>
+
+  <Accordion title="Powers of two">
+
+### Is power of two
+
+A positive integer is a power of two if and only if it has exactly one bit set. The identity `n & (n-1) == 0` tests this in one instruction.
+
+```rust
+pub fn is_power_of_two(number: i32) -> Result<bool, String>
+```
+
+Returns `Err` for negative inputs. Note that 0 also satisfies `n & (n-1) == 0` and returns `Ok(true)`.
+
+```rust
+use the_algorithms_rust::bit_manipulation::is_power_of_two;
+
+// Powers of two
+assert!(is_power_of_two(1).unwrap());   // 2^0
+assert!(is_power_of_two(8).unwrap());   // 2^3: 1000 & 0111 = 0
+
+// Not powers of two
+assert!(!is_power_of_two(6).unwrap());  // 110 & 101 = 100 ≠ 0
+
+// Negative returns Err
+assert!(is_power_of_two(-4).is_err());
+```
+
+---
+
+### Previous power of two
+
+Finds the largest power of two that is ≤ the input by left-shifting from 1 until it overshoots, then right-shifting once.
+
+```rust
+pub fn find_previous_power_of_two(number: i32) -> Result<u32, String>
+```
+
+```rust
+use the_algorithms_rust::bit_manipulation::find_previous_power_of_two;
+
+assert_eq!(find_previous_power_of_two(5).unwrap(), 4);
+assert_eq!(find_previous_power_of_two(16).unwrap(), 16);
+assert_eq!(find_previous_power_of_two(17).unwrap(), 16);
+```
+
+  </Accordion>
+
+  <Accordion title="Bit position operations">
+
+### Highest set bit
+
+Returns the zero-based position of the most significant set bit (equivalent to `⌊log₂(n)⌋`). Returns `None` for zero.
+
+```rust
+pub fn find_highest_set_bit(num: usize) -> Option<usize>
+```
+
+```rust
+use the_algorithms_rust::bit_manipulation::find_highest_set_bit;
+
+assert_eq!(find_highest_set_bit(18), Some(4));  // 18 = 0b10010, MSB at position 4
+assert_eq!(find_highest_set_bit(1), Some(0));
+assert_eq!(find_highest_set_bit(0), None);
+```
+
+---
+
+### Rightmost set bit position
+
+Returns the 1-based position of the least significant set bit using the identity `n & -n`, which isolates the rightmost set bit.
+
+```rust
+pub fn index_of_rightmost_set_bit(num: i32) -> Result<u32, String>
+pub fn index_of_rightmost_set_bit_log(num: i32) -> Result<u32, String>
+```
+
+Both implementations return the same result; the `_log` variant uses `f64::log2` for educational comparison.
+
+```rust
+use the_algorithms_rust::bit_manipulation::index_of_rightmost_set_bit;
+
+assert_eq!(index_of_rightmost_set_bit(18).unwrap(), 2);  // 10010 → position 2
+assert_eq!(index_of_rightmost_set_bit(12).unwrap(), 3);  // 01100 → position 3
+assert!(index_of_rightmost_set_bit(0).is_err());
+```
+
+  </Accordion>
+
+  <Accordion title="Reverse and swap">
+
+### Reverse bits
+
+Reverses all 32 bits of a `u32` by iterating through each bit from LSB to MSB.
+
+```rust
+pub fn reverse_bits(n: u32) -> u32
+```
+
+```rust
+use the_algorithms_rust::bit_manipulation::reverse_bits;
+
+// 43261596 = 00000010100101000001111010011100
+// reversed = 00111001011110000010100101000000 = 964176192
+assert_eq!(reverse_bits(43261596), 964176192);
+
+// Applying twice returns the original
+assert_eq!(reverse_bits(reverse_bits(12345678)), 12345678);
+```
+
+---
+
+### Swap odd and even bits
+
+Swaps all odd-indexed bits with adjacent even-indexed bits using fixed masks.
+
+```rust
+pub fn swap_odd_even_bits(num: u32) -> u32
+```
+
+The implementation uses two masks:
+- `0xAAAAAAAA` (all even-position bits set) — shifted right by 1 to move them to odd positions
+- `0x55555555` (all odd-position bits set) — shifted left by 1 to move them to even positions
+
+```rust
+use the_algorithms_rust::bit_manipulation::swap_odd_even_bits;
+
+assert_eq!(swap_odd_even_bits(1), 2);   // 0001 → 0010
+assert_eq!(swap_odd_even_bits(2), 1);   // 0010 → 0001
+assert_eq!(swap_odd_even_bits(23), 43); // 010111 → 101011
+```
+
+  </Accordion>
+
+  <Accordion title="XOR tricks">
+
+### Find missing number
+
+Given a slice of consecutive integers with exactly one missing value, finds the missing number using XOR cancellation. Supports negative integers.
+
+```rust
+pub fn find_missing_number(nums: &[i32]) -> Result<i32, String>
+```
+
+All present numbers cancel when XORed with their expected indices (`a ^ a = 0`), leaving only the missing value.
+
+```rust
+use the_algorithms_rust::bit_manipulation::find_missing_number;
+
+assert_eq!(find_missing_number(&[0, 1, 3, 4]).unwrap(), 2);
+assert_eq!(find_missing_number(&[-4, -3, -1, 0]).unwrap(), -2);
+```
+
+---
+
+### Find unique number
+
+Given a slice where every element appears exactly twice except one, finds the element that appears once.
+
+```rust
+pub fn find_unique_number(arr: &[i32]) -> Result<i32, String>
+```
+
+A single `fold` XOR over the entire slice cancels all paired elements.
+
+```rust
+use the_algorithms_rust::bit_manipulation::find_unique_number;
+
+assert_eq!(find_unique_number(&[1, 1, 2, 2, 3]).unwrap(), 3);
+assert_eq!(find_unique_number(&[4, 5, 4, 6, 6]).unwrap(), 5);
+```
+
+---
+
+### Add two integers without `+`
+
+Computes `a + b` using only XOR and AND. XOR gives the sum bits; AND shifted left gives the carry bits. Repeat until the carry is zero.
+
+```rust
+pub fn add_two_integers(mut a: isize, mut b: isize) -> isize
+```
+
+```rust
+use the_algorithms_rust::bit_manipulation::add_two_integers;
+
+assert_eq!(add_two_integers(3, 5), 8);
+assert_eq!(add_two_integers(-10, 6), -4);
+```
+
+  </Accordion>
+
+  <Accordion title="Gray code and BCD">
+
+### N-bit Gray code
+
+Generates a complete n-bit Gray code sequence (2ⁿ entries) where consecutive entries differ by exactly one bit. Uses the direct formula `gray = i ^ (i >> 1)`.
+
+```rust
+pub fn generate_gray_code(n: usize) -> Result<Vec<String>, GrayCodeError>
+```
+
+Returns `Err(GrayCodeError::ZeroBitCount)` if `n` is zero.
+
+```rust
+use the_algorithms_rust::bit_manipulation::generate_gray_code;
+
+let codes = generate_gray_code(2).unwrap();
+assert_eq!(codes, vec!["00", "01", "11", "10"]);
+```
+
+---
+
+### Binary coded decimal (BCD)
+
+Encodes each decimal digit as a 4-bit binary group. Negative numbers are treated as 0.
+
+```rust
+pub fn binary_coded_decimal(number: i32) -> String
+```
+
+```rust
+use the_algorithms_rust::bit_manipulation::binary_coded_decimal;
+
+assert_eq!(binary_coded_decimal(0),   "0b0000");
+assert_eq!(binary_coded_decimal(12),  "0b00010010");  // 1→0001, 2→0010
+assert_eq!(binary_coded_decimal(987), "0b100110000111");
+```
+
+---
+
+### Two's complement
+
+Returns the two's complement binary string representation of a non-positive integer.
+
+```rust
+pub fn twos_complement(number: i32) -> Result<String, String>
+```
+
+Returns `Err` for positive inputs.
+
+```rust
+use the_algorithms_rust::bit_manipulation::twos_complement;
+
+assert_eq!(twos_complement(0).unwrap(),   "0b0");
+assert_eq!(twos_complement(-1).unwrap(),  "0b11");
+assert_eq!(twos_complement(-5).unwrap(),  "0b1011");
+assert_eq!(twos_complement(-17).unwrap(), "0b101111");
+```
+
+  </Accordion>
+
+  <Accordion title="Trailing zeros and shifts">
+
+### Count trailing zeros
+
+Returns the number of trailing zero bits in a `u64`. Returns 0 for input 0 (unlike Rust's built-in, which would return 64).
+
+```rust
+pub fn binary_count_trailing_zeros(num: u64) -> u32
+```
+
+```rust
+use the_algorithms_rust::bit_manipulation::binary_count_trailing_zeros;
+
+assert_eq!(binary_count_trailing_zeros(25), 0);  // 11001 — no trailing zeros
+assert_eq!(binary_count_trailing_zeros(36), 2);  // 100100 — two trailing zeros
+assert_eq!(binary_count_trailing_zeros(16), 4);  // 10000 — four trailing zeros
+```
+
+---
+
+### Binary shifts
+
+Four shift functions that return binary string results with a `"0b"` prefix for visualization.
+
+```rust
+pub fn logical_left_shift(number: i32, shift_amount: i32) -> Result<String, String>
+pub fn logical_right_shift(number: i32, shift_amount: i32) -> Result<String, String>
+pub fn arithmetic_right_shift(number: i32, shift_amount: i32) -> Result<String, String>
+pub fn arithmetic_left_shift(number: i32, shift_amount: i32) -> Result<String, String>
+```
+
+All return `Err` when `shift_amount` is negative. `logical_*` functions also return `Err` when `number` is negative.
+
+| Shift type | Fills vacated bits with | Sign preserved? |
+|------------|------------------------|-----------------|
+| Logical left | zeros (right side) | No |
+| Logical right | zeros (left side) | No |
+| Arithmetic right | sign bit (left side) | Yes |
+| Arithmetic left | zeros (right side) | Yes (same as logical left) |
+
+```rust
+use the_algorithms_rust::bit_manipulation::{
+    logical_left_shift, arithmetic_right_shift
+};
+
+assert_eq!(logical_left_shift(1, 5).unwrap(), "0b100000");
+assert_eq!(arithmetic_right_shift(-17, 2).unwrap(), "0b111011"); // sign extended
+```
+
+  </Accordion>
+</AccordionGroup>

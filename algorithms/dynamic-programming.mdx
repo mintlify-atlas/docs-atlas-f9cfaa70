@@ -1,0 +1,558 @@
+---
+title: 'Dynamic Programming'
+description: '27 dynamic programming algorithms in Rust grouped by problem class, with complexity tables, memoization vs tabulation explained, and full code examples.'
+keywords: ['dynamic programming', 'rust', 'knapsack', 'fibonacci', 'lcs', 'lis', 'coin change', 'memoization', 'tabulation', 'algorithms']
+---
+
+The `dynamic_programming` module contains 27 algorithms. Dynamic programming solves problems by breaking them into overlapping sub-problems and storing intermediate results to avoid redundant computation.
+
+## Memoization vs tabulation
+
+The two standard DP implementation styles differ in direction and memory access pattern:
+
+| | Memoization (top-down) | Tabulation (bottom-up) |
+|---|---|---|
+| Direction | Recursive, on-demand | Iterative, fills all sub-problems |
+| Storage | Hash map or array (sparse) | Array (dense) |
+| Stack usage | O(depth) call stack | O(1) call stack |
+| Cache hits | Only computed sub-problems | All sub-problems |
+| Example in this module | `memoized_fibonacci` | `fibonacci`, `knapsack`, `coin_change` |
+
+<Tip>
+Prefer tabulation when the sub-problem space is dense (most sub-problems will be needed). Prefer memoization when only a sparse subset of sub-problems is reachable from the root, or when the recursion structure makes the order of evaluation complex to determine upfront.
+</Tip>
+
+---
+
+<Tabs>
+  <Tab title="Classic Optimization">
+
+## Classic optimization
+
+These problems ask for the maximum or minimum value achievable under a constraint.
+
+### 0/1 Knapsack
+
+Given a list of items with weights and values, find the maximum total value that fits within a weight capacity. Each item can only be included once.
+
+```rust
+pub struct Item {
+    weight: usize,
+    value: usize,
+}
+
+pub struct KnapsackSolution {
+    optimal_profit: usize,
+    total_weight: usize,
+    item_indices: Vec<usize>,
+}
+
+pub fn knapsack(capacity: usize, items: Vec<Item>) -> KnapsackSolution
+```
+
+The algorithm builds a 2D DP table of size `(num_items + 1) × (capacity + 1)` and back-tracks to recover the selected items:
+
+```rust
+pub fn knapsack(capacity: usize, items: Vec<Item>) -> KnapsackSolution {
+    let num_items = items.len();
+    let item_weights: Vec<usize> = items.iter().map(|item| item.weight).collect();
+    let item_values: Vec<usize> = items.iter().map(|item| item.value).collect();
+
+    let knapsack_matrix = generate_knapsack_matrix(capacity, &item_weights, &item_values);
+    let items_included =
+        retrieve_knapsack_items(&item_weights, &knapsack_matrix, num_items, capacity);
+
+    let total_weight = items_included
+        .iter()
+        .map(|&index| item_weights[index - 1])
+        .sum();
+
+    KnapsackSolution {
+        optimal_profit: knapsack_matrix[num_items][capacity],
+        total_weight,
+        item_indices: items_included,
+    }
+}
+```
+
+**Example**
+
+```rust
+let items = vec![
+    Item { weight: 12, value: 24 },
+    Item { weight:  7, value: 13 },
+    Item { weight: 11, value: 23 },
+    Item { weight:  8, value: 15 },
+    Item { weight:  9, value: 16 },
+];
+let result = knapsack(26, items);
+// optimal_profit: 51, total_weight: 26, item_indices: [2, 3, 4]
+```
+
+### Coin change
+
+Finds the minimum number of coins needed to make up a given amount. Returns `None` if no combination is possible.
+
+```rust
+pub fn coin_change(coins: &[usize], amount: usize) -> Option<usize>
+```
+
+Builds a bottom-up table `min_coins[0..=amount]` where `min_coins[i]` is the fewest coins to make amount i:
+
+```rust
+pub fn coin_change(coins: &[usize], amount: usize) -> Option<usize> {
+    let mut min_coins = vec![None; amount + 1];
+    min_coins[0] = Some(0);
+
+    (0..=amount).for_each(|curr_amount| {
+        coins
+            .iter()
+            .filter(|&&coin| curr_amount >= coin)
+            .for_each(|&coin| {
+                if let Some(prev_min_coins) = min_coins[curr_amount - coin] {
+                    min_coins[curr_amount] = Some(
+                        min_coins[curr_amount].map_or(prev_min_coins + 1, |curr_min_coins| {
+                            curr_min_coins.min(prev_min_coins + 1)
+                        }),
+                    );
+                }
+            });
+    });
+
+    min_coins[amount]
+}
+```
+
+**Example**
+
+```rust
+coin_change(&[1, 2, 5], 11)  // → Some(3)  (5 + 5 + 1)
+coin_change(&[2], 3)          // → None     (impossible)
+coin_change(&[1, 12, 20], 24) // → Some(2)  (12 + 12, not 20 + 1 + 1 + 1 + 1)
+```
+
+<Note>
+The last example above demonstrates why greedy fails: the greedy choice (20) leads to a 5-coin solution, while DP finds the optimal 2-coin solution (12 + 12).
+</Note>
+
+### Rod cutting
+
+Finds the maximum revenue obtainable by cutting a rod of length n into pieces, where `prices[i]` is the price for a piece of length i+1.
+
+```rust
+pub fn rod_cut(prices: &[usize]) -> usize
+```
+
+**Example**
+
+```rust
+rod_cut(&[1, 5, 8, 9])    // → 10  (cut into two pieces of length 2: 5 + 5)
+rod_cut(&[5, 8, 2, 1, 7]) // → 25  (five pieces of length 1: 5×5)
+```
+
+### Fractional knapsack
+
+```rust
+pub fn fractional_knapsack(capacity: f64, weights: &[f64], profits: &[f64]) -> f64
+```
+
+The fractional variant allows taking partial items and is solved greedily by sorting on profit/weight ratio. Unlike 0/1 knapsack, this does not require DP, but the implementation lives in this module for thematic grouping.
+
+### Additional classic optimization algorithms
+
+| Algorithm | Function | Description |
+|---|---|---|
+| Egg dropping | `egg_drop(eggs, floors)` | Minimum trials to find critical floor |
+| Matrix chain multiply | `matrix_chain_multiply(dims)` | Optimal parenthesisation of matrix chain |
+| Optimal BST | `optimal_bst(keys, freq)` | Minimum expected search cost |
+| Task assignment | `task_assignment(costs)` | Minimum cost bipartite matching |
+| Trapped rainwater | `trapped_rainwater(heights)` | Volume of water trapped between bars |
+
+  </Tab>
+  <Tab title="Subsequences">
+
+## Subsequences
+
+### Longest Common Subsequence (LCS)
+
+Finds the longest sequence of characters that appears in both strings in the same relative order (but not necessarily contiguous). Handles Unicode correctly.
+
+```rust
+pub fn longest_common_subsequence(first_seq: &str, second_seq: &str) -> String
+```
+
+Builds a 2D lengths table then back-tracks to reconstruct the actual subsequence:
+
+```rust
+fn initialize_lcs_lengths(first_seq_chars: &[char], second_seq_chars: &[char]) -> Vec<Vec<usize>> {
+    let first_seq_len = first_seq_chars.len();
+    let second_seq_len = second_seq_chars.len();
+    let mut lcs_lengths = vec![vec![0; second_seq_len + 1]; first_seq_len + 1];
+
+    (1..=first_seq_len).for_each(|i| {
+        (1..=second_seq_len).for_each(|j| {
+            lcs_lengths[i][j] = if first_seq_chars[i - 1] == second_seq_chars[j - 1] {
+                lcs_lengths[i - 1][j - 1] + 1
+            } else {
+                lcs_lengths[i - 1][j].max(lcs_lengths[i][j - 1])
+            };
+        });
+    });
+
+    lcs_lengths
+}
+```
+
+**Examples**
+
+```rust
+longest_common_subsequence("abcdef", "xbcxxxe") // → "bce"
+longest_common_subsequence("abracadabra", "avadakedavra") // → "aaadara"
+longest_common_subsequence("你好，世界", "再见，世界") // → "，世界"
+```
+
+<Note>
+LCS is not symmetric: swapping the input order may produce a different (but equally valid) LCS when multiple subsequences share the maximum length. This is a property of the tie-breaking path taken through the DP table.
+</Note>
+
+### Longest Increasing Subsequence (LIS)
+
+Finds the longest strictly increasing subsequence of a generic ordered slice. Uses patience-sorting with binary search for O(n log n) time.
+
+```rust
+pub fn longest_increasing_subsequence<T: Ord + Clone>(input_array: &[T]) -> Vec<T>
+```
+
+**Examples**
+
+```rust
+longest_increasing_subsequence(&[10, 9, 2, 5, 3, 7, 101, 18])
+// → [2, 3, 7, 18]
+
+longest_increasing_subsequence(&[0, 1, 0, 3, 2, 3])
+// → [0, 1, 2, 3]
+```
+
+### Longest Common Substring
+
+Unlike LCS, requires the common sequence to be contiguous.
+
+```rust
+pub fn longest_common_substring(s1: &str, s2: &str) -> String
+```
+
+### Longest Continuous Increasing Subsequence
+
+Finds the longest contiguous run of increasing values.
+
+```rust
+pub fn longest_continuous_increasing_subsequence<T: PartialOrd + Clone>(
+    sequence: &[T],
+) -> &[T]
+```
+
+### Is Subsequence
+
+Checks whether one string is a subsequence of another in O(n) time.
+
+```rust
+pub fn is_subsequence(s: &str, t: &str) -> bool
+```
+
+### Subset generation
+
+Generates all subsets of a given set.
+
+```rust
+pub fn subset_generation<T: Clone>(set: &[T]) -> Vec<Vec<T>>
+```
+
+### Subset sum
+
+Determines whether any subset sums to a target value.
+
+```rust
+pub fn subset_sum(set: &[i32], target_sum: i32) -> bool
+```
+
+### Smith-Waterman (local sequence alignment)
+
+Finds the best local alignment of two sequences with a substitution matrix and gap penalties.
+
+```rust
+pub fn smith_waterman(seq1: &[u8], seq2: &[u8]) -> (Vec<u8>, Vec<u8>)
+```
+
+  </Tab>
+  <Tab title="String / Grid DP">
+
+## String & grid DP
+
+### Word break
+
+Given a string and a dictionary, determines whether the string can be segmented into a sequence of dictionary words. Uses a Trie for O(|s|²) lookup and memoizes sub-problem results.
+
+```rust
+pub fn word_break(s: &str, word_dict: &[&str]) -> bool
+```
+
+Internally, `word_break` builds a `Trie` from the dictionary and then runs a recursive memoized search:
+
+```rust
+fn search(trie: &Trie<char, bool>, s: &str, start: usize, memo: &mut Vec<Option<bool>>) -> bool {
+    if start == s.len() {
+        return true;
+    }
+    if let Some(res) = memo[start] {
+        return res;
+    }
+    for end in start + 1..=s.len() {
+        if trie.get(s[start..end].chars()).is_some() && search(trie, s, end, memo) {
+            memo[start] = Some(true);
+            return true;
+        }
+    }
+    memo[start] = Some(false);
+    false
+}
+```
+
+**Examples**
+
+```rust
+word_break("applepenapple", &["apple", "pen"]) // → true
+word_break("catsandog", &["cats", "dog", "and", "cat"]) // → false
+word_break("cars", &["car", "ca", "rs"]) // → true
+```
+
+### Minimum cost path
+
+Finds the minimum cost to travel from the top-left to the bottom-right cell of a grid, moving only right or down.
+
+```rust
+pub fn minimum_cost_path(matrix: Vec<Vec<usize>>) -> Result<usize, MatrixError>
+```
+
+Uses O(n) rolling space — only one row of cumulative costs is kept at any time.
+
+**Example**
+
+```rust
+let grid = vec![
+    vec![2, 1, 4],
+    vec![2, 1, 3],
+    vec![3, 2, 1],
+];
+minimum_cost_path(grid) // → Ok(7)  path: 2→1→1→2→1
+```
+
+### Maximal square
+
+Finds the area of the largest square sub-grid containing only 1s in a binary matrix.
+
+```rust
+pub fn maximal_square(matrix: &mut [Vec<i32>]) -> i32
+```
+
+Uses the standard DP recurrence: `dp[i][j] = min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1]) + 1` when `matrix[i][j] == 1`.
+
+**Example**
+
+```rust
+let mut matrix = vec![
+    vec![1, 0, 1, 0, 0],
+    vec![1, 0, 1, 1, 1],
+    vec![1, 1, 1, 1, 1],
+    vec![1, 0, 0, 1, 0],
+];
+maximal_square(&mut matrix) // → 4  (2×2 square, area = 4)
+```
+
+### Palindrome partitioning
+
+Minimum number of cuts to partition a string into palindromes.
+
+```rust
+pub fn palindrome_partitioning(s: &str) -> usize
+```
+
+  </Tab>
+  <Tab title="Number Sequences">
+
+## Number sequences
+
+### Fibonacci
+
+Five implementations with different trade-offs, all using F(0)=0, F(1)=1 (classical definition), except the iterative and recursive variants which use F(0)=F(1)=1 (combinatorial).
+
+```rust
+pub fn fibonacci(n: u32) -> u128              // iterative, O(n) time, O(1) space
+pub fn recursive_fibonacci(n: u32) -> u128    // tail-recursive, O(n) time, O(n) stack
+pub fn memoized_fibonacci(n: u32) -> u128     // top-down memoization with HashMap
+pub fn classical_fibonacci(n: u32) -> u128    // recursive with O(log n) calls
+pub fn logarithmic_fibonacci(n: u32) -> u128  // O(log n) via identity F(2n) = F(n)(2F(n+1)−F(n))
+pub fn matrix_fibonacci(n: u32) -> u128       // O(log n) via matrix exponentiation
+pub fn binary_lifting_fibonacci(n: u32) -> u128  // O(log n) with smaller constant than matrix
+pub fn nth_fibonacci_number_modulo_m(n: i64, m: i64) -> i128  // F(n) % m via Pisano period
+pub fn last_digit_of_the_sum_of_nth_fibonacci_number(n: i64) -> i64
+```
+
+The iterative implementation is the simplest tabulation approach:
+
+```rust
+pub fn fibonacci(n: u32) -> u128 {
+    let mut a = 0;
+    let mut b = 1;
+    for _i in 0..n {
+        let c = a + b;
+        a = b;
+        b = c;
+    }
+    b
+}
+```
+
+The memoized variant demonstrates top-down DP with a `HashMap` cache:
+
+```rust
+pub fn memoized_fibonacci(n: u32) -> u128 {
+    let mut cache: HashMap<u32, u128> = HashMap::new();
+    _memoized_fibonacci(n, &mut cache)
+}
+
+fn _memoized_fibonacci(n: u32, cache: &mut HashMap<u32, u128>) -> u128 {
+    if n == 0 { return 0; }
+    if n == 1 { return 1; }
+    let f = match cache.get(&n) {
+        Some(f) => f,
+        None => {
+            let f1 = _memoized_fibonacci(n - 1, cache);
+            let f2 = _memoized_fibonacci(n - 2, cache);
+            cache.insert(n, f1 + f2);
+            cache.get(&n).unwrap()
+        }
+    };
+    *f
+}
+```
+
+<Note>
+All Fibonacci functions overflow `u128` at n = 186. Use `nth_fibonacci_number_modulo_m` when you need large Fibonacci values modulo some m.
+</Note>
+
+### Catalan numbers
+
+Catalan numbers count many combinatorial structures (triangulations, parenthesisations, monotonic paths). Cₙ = C(2n, n) / (n+1).
+
+```rust
+pub fn catalan_numbers(n: u64) -> u64
+```
+
+### Integer partition
+
+Counts the number of ways to write n as an ordered sum of positive integers.
+
+```rust
+pub fn integer_partition(n: u32) -> u32
+```
+
+  </Tab>
+</Tabs>
+
+---
+
+## Complexity reference
+
+| Algorithm | Time | Space | Notes |
+|---|---|---|---|
+| `knapsack` | O(n·W) | O(n·W) | n = items, W = capacity |
+| `coin_change` | O(A·k) | O(A) | A = amount, k = coin types |
+| `rod_cut` | O(n²) | O(n) | n = number of price points |
+| `longest_common_subsequence` | O(m·n) | O(m·n) | m, n = string lengths |
+| `longest_increasing_subsequence` | O(n log n) | O(n) | patience sort + binary search |
+| `longest_common_substring` | O(m·n) | O(m·n) | |
+| `word_break` | O(\|s\|²) | O(\|s\|) | with Trie + memoization |
+| `minimum_cost_path` | O(m·n) | O(n) | rolling row space |
+| `maximal_square` | O(m·n) | O(n) | in-place DP on input matrix |
+| `fibonacci` (iterative) | O(n) | O(1) | |
+| `fibonacci` (logarithmic/matrix) | O(log n) | O(log n) | |
+| `maximum_subarray` | O(n) | O(1) | Kadane's algorithm |
+| `egg_drop` | O(n·k²) | O(n·k) | n = floors, k = eggs |
+| `matrix_chain_multiply` | O(n³) | O(n²) | n = number of matrices |
+| `palindrome_partitioning` | O(n²) | O(n²) | |
+| `subset_sum` | O(n·S) | O(S) | S = target sum |
+| `optimal_bst` | O(n³) | O(n²) | |
+
+---
+
+## All available algorithms
+
+<AccordionGroup>
+  <Accordion title="Classic optimization (7 algorithms)">
+    - `knapsack(capacity, items)` — 0/1 knapsack with item recovery
+    - `fractional_knapsack(capacity, weights, profits)` — Greedy fractional variant
+    - `coin_change(coins, amount)` — Minimum coins for amount
+    - `rod_cut(prices)` — Maximum revenue from rod cuts
+    - `egg_drop(eggs, floors)` — Minimum trials for critical floor
+    - `task_assignment(costs)` — Minimum cost task assignment
+    - `trapped_rainwater(heights)` — Trapped water volume
+  </Accordion>
+  <Accordion title="Subsequences (7 algorithms)">
+    - `longest_common_subsequence(s1, s2)` — LCS of two strings
+    - `longest_increasing_subsequence(arr)` — LIS of a slice (generic)
+    - `longest_common_substring(s1, s2)` — Longest contiguous common substring
+    - `longest_continuous_increasing_subsequence(seq)` — Longest run
+    - `is_subsequence(s, t)` — Whether s is a subsequence of t
+    - `subset_generation(set)` — All subsets
+    - `smith_waterman(seq1, seq2)` — Local sequence alignment
+  </Accordion>
+  <Accordion title="String & grid DP (5 algorithms)">
+    - `word_break(s, dict)` — Can s be segmented into dictionary words
+    - `minimum_cost_path(matrix)` — Min cost top-left to bottom-right
+    - `maximal_square(matrix)` — Largest all-1s square in binary grid
+    - `palindrome_partitioning(s)` — Min cuts into palindromes
+    - `snail(matrix)` — Snail traversal of a matrix
+  </Accordion>
+  <Accordion title="Number sequences (5 algorithms)">
+    - `fibonacci` / `recursive_fibonacci` / `memoized_fibonacci`
+    - `classical_fibonacci` / `logarithmic_fibonacci`
+    - `matrix_fibonacci` / `binary_lifting_fibonacci`
+    - `nth_fibonacci_number_modulo_m(n, m)` — F(n) % m via Pisano period
+    - `last_digit_of_the_sum_of_nth_fibonacci_number(n)`
+    - `catalan_numbers(n)` — nth Catalan number
+    - `integer_partition(n)` — Number of additive partitions
+  </Accordion>
+  <Accordion title="Other DP algorithms (3 algorithms)">
+    - `maximum_subarray(array)` — Largest contiguous subarray sum (Kadane's)
+    - `matrix_chain_multiply(dims)` — Optimal matrix chain parenthesisation
+    - `optimal_bst(keys, freq)` — Minimum expected search cost BST
+    - `subset_sum(set, target)` — Does any subset sum to target
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Greedy algorithms
+
+The `greedy` module contains three algorithms that make locally optimal choices at each step.
+
+```rust
+// Minimum number of coins for an amount using greedy selection (largest denomination first).
+// Works correctly for canonical coin systems (USD, EUR, INR, etc.).
+pub fn minimum_coin_change(amount: u64, denominations: &[u64]) -> Option<Vec<u64>>
+
+// Smallest range [lo, hi] covering at least one element from every sorted list.
+// Uses a min-heap seeded with the first element of each list. O(n log k).
+pub fn find_smallest_range(lists: Vec<Vec<i32>>) -> Vec<i32>
+
+// Gale-Shapley stable matching: given men's and women's preference lists,
+// returns a stable assignment where no pair would both prefer each other over their current partner.
+pub fn stable_matching(
+    men_preferences: &HashMap<String, Vec<String>>,
+    women_preferences: &HashMap<String, Vec<String>>,
+) -> HashMap<String, String>
+```
+
+<Note>
+`minimum_coin_change` uses a greedy approach and is only optimal for canonical denomination systems. For arbitrary coin sets, use `coin_change` (DP) in the Classic Optimization section above, which guarantees the minimum number of coins.
+</Note>

@@ -1,0 +1,387 @@
+---
+title: 'Ciphers & Cryptography'
+description: 'Classical ciphers, modern encryption schemes, cryptographic hash functions, and encoding algorithms implemented in Rust.'
+keywords: ['cipher', 'cryptography', 'Caesar', 'RSA', 'SHA-2', 'AES', 'Vigenere', 'hash', 'Rust algorithms']
+---
+
+<Warning>
+  All implementations in this module are **educational**. They are designed to illustrate algorithm concepts clearly, not to provide production-grade security. Do not use these implementations to protect real sensitive data. Use audited cryptographic libraries such as [`ring`](https://github.com/briansmith/ring), [`RustCrypto`](https://github.com/RustCrypto), or [`sodiumoxide`](https://github.com/sodiumoxide/sodiumoxide) for production applications.
+</Warning>
+
+The ciphers module contains 33 files covering classical substitution and transposition ciphers, modern symmetric and asymmetric encryption, cryptographic hash functions, and binary-to-text encoding schemes.
+
+<Tabs>
+  <Tab title="Classical ciphers">
+
+## Classical ciphers
+
+Classical ciphers operate on the alphabet directly through substitution or transposition. They are straightforward to understand and make excellent introductions to cryptographic principles.
+
+### Caesar cipher
+
+The Caesar cipher shifts every alphabetic character a fixed number of positions along the alphabet, wrapping at the end. Non-alphabetic characters (digits, punctuation, Unicode) pass through unchanged. Case is preserved.
+
+```rust
+pub fn caesar(text: &str, rotation: isize) -> Result<String, &'static str>
+```
+
+`rotation` must be in `[0, 25]`. Returns `Err` for values outside this range.
+
+**Full implementation:**
+
+```rust
+const ALPHABET_LENGTH: u8 = b'z' - b'a' + 1; // 26
+
+pub fn caesar(text: &str, rotation: isize) -> Result<String, &'static str> {
+    if !(0..ALPHABET_LENGTH as isize).contains(&rotation) {
+        return Err("Rotation must be in the range [0, 25]");
+    }
+
+    let result = text
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphabetic() {
+                shift_char(c, rotation)
+            } else {
+                c
+            }
+        })
+        .collect();
+
+    Ok(result)
+}
+
+fn shift_char(c: char, rotation: isize) -> char {
+    let first = if c.is_ascii_lowercase() { b'a' } else { b'A' };
+    let rotation = rotation as u8;
+    (((c as u8 - first) + rotation) % ALPHABET_LENGTH + first) as char
+}
+```
+
+Examples:
+
+```rust
+caesar("Hello, World!", 3)  // Ok("Khoor, Zruog!")
+caesar("rust", 13)          // Ok("ehfg")  — equivalent to ROT-13
+caesar("attack at dawn 攻", 5) // Ok("fyyfhp fy ifbs 攻")
+caesar("text", 27)          // Err("Rotation must be in the range [0, 25]")
+```
+
+### ROT-13
+
+ROT-13 is a special case of the Caesar cipher with rotation 13. Because 26 / 13 = 2, applying ROT-13 twice returns the original text. The implementation converts input to uppercase before encoding.
+
+```rust
+pub fn rot13(text: &str) -> String
+```
+
+```rust
+assert_eq!(rot13("ABC"), "NOP");
+assert_eq!(rot13(&rot13("ABCD")), "ABCD"); // self-inverse
+```
+
+### Vigenère cipher
+
+The Vigenère cipher applies a repeating keyword to shift each alphabetic character independently. The keyword is cycled through: character `i` of the plaintext is shifted by `key[i % key_len] - 'a'` positions. Non-alphabetic characters are passed through; Unicode and non-ASCII characters in the key are stripped.
+
+```rust
+pub fn vigenere(plain_text: &str, key: &str) -> String
+```
+
+```rust
+vigenere("LoremIpsumDolorSitAmet", "base")
+// Returns: "MojinIhwvmVsmojWjtSqft"
+
+vigenere("Lorem ipsum", "") // empty key → unchanged
+// Returns: "Lorem ipsum"
+```
+
+### Affine cipher
+
+```rust
+pub fn affine_encrypt(text: &str, a: i32, b: i32) -> String
+pub fn affine_decrypt(text: &str, a: i32, b: i32) -> String
+```
+
+Each letter is encrypted as `(a * x + b) mod 26` where `x` is the letter's zero-based index. `a` must be coprime with 26 for decryption to be possible.
+
+### Hill cipher
+
+```rust
+pub fn hill_encrypt(text: &str, key_matrix: &[Vec<i32>]) -> String
+pub fn hill_decrypt(text: &str, key_matrix: &[Vec<i32>]) -> String
+```
+
+A polygraphic substitution cipher that treats blocks of letters as vectors and multiplies them by a key matrix modulo 26.
+
+### Baconian cipher
+
+```rust
+pub fn encode(plaintext: &str) -> String
+pub fn decode(ciphertext: &str) -> String
+```
+
+Encodes each letter as a 5-character string of `A` and `B` characters (Bacon's original `AAAAA`=A through `BABAB`=Z scheme).
+
+### Polybius square
+
+```rust
+pub fn polybius_encode(text: &str) -> String
+pub fn polybius_decode(text: &str) -> Result<String, String>
+```
+
+Encodes each letter as a pair of row/column coordinates in a 5×5 grid.
+
+### Rail Fence cipher
+
+```rust
+pub fn encrypt(text: &str, rails: usize) -> String
+pub fn decrypt(text: &str, rails: usize) -> String
+```
+
+A transposition cipher that writes plaintext diagonally across a number of rails and reads off each rail in sequence.
+
+### Columnar transposition
+
+```rust
+pub fn transposition_encrypt(text: &str, key: &str) -> String
+pub fn transposition_decrypt(text: &str, key: &str) -> String
+```
+
+Arranges plaintext into rows under a keyword, then reads columns in the alphabetical order of the keyword letters.
+
+### Trifid cipher
+
+```rust
+pub fn trifid_encrypt(text: &str, key: &str, period: usize) -> String
+pub fn trifid_decrypt(text: &str, key: &str, period: usize) -> String
+```
+
+A fractionating transposition cipher that converts letters to base-3 trits, transposes them in groups, then converts back.
+
+### Vernam cipher (one-time pad)
+
+```rust
+pub fn vernam_encrypt(text: &str, key: &str) -> Result<String, String>
+pub fn vernam_decrypt(text: &str, key: &str) -> Result<String, String>
+```
+
+The key must be at least as long as the message and must be used only once for the cipher to be information-theoretically secure.
+
+### Morse code
+
+```rust
+pub fn encode_morse(text: &str) -> Result<String, String>
+pub fn decode_morse(morse: &str) -> Result<String, String>
+```
+
+Encodes Latin letters and digits to International Morse Code and decodes them back.
+
+  </Tab>
+  <Tab title="Modern ciphers">
+
+## Modern ciphers
+
+### RSA
+
+RSA is an asymmetric cipher based on the difficulty of factoring the product of two large primes. The implementation provides key generation, numeric encryption/decryption, and character-by-character text encryption.
+
+```rust
+pub struct PublicKey  { pub n: u64, pub e: u64 }
+pub struct PrivateKey { pub n: u64, pub d: u64 }
+
+pub fn generate_keypair(p: u64, q: u64) -> (PublicKey, PrivateKey)
+pub fn encrypt(message: u64, public_key: &PublicKey) -> u64
+pub fn decrypt(ciphertext: u64, private_key: &PrivateKey) -> u64
+pub fn encrypt_text(message: &str, public_key: &PublicKey) -> Vec<u64>
+pub fn decrypt_text(ciphertext: &[u64], private_key: &PrivateKey) -> String
+```
+
+Key generation selects `e` such that `gcd(e, φ(n)) = 1` and computes `d` as the modular inverse of `e` modulo `φ(n)` using the extended Euclidean algorithm. Encryption and decryption both use fast modular exponentiation (square-and-multiply).
+
+```rust
+let (public_key, private_key) = generate_keypair(61, 53);
+// n = 3233, shared modulus
+
+let message = 65u64;
+let ciphertext = encrypt(message, &public_key);
+let plaintext  = decrypt(ciphertext, &private_key);
+assert_eq!(plaintext, message);
+
+let encrypted = encrypt_text("HELLO", &public_key);
+let decrypted = decrypt_text(&encrypted, &private_key);
+assert_eq!(decrypted, "HELLO");
+```
+
+### AES
+
+```rust
+pub fn aes_encrypt(plaintext: &[u8], key: &[u8]) -> Vec<u8>
+pub fn aes_decrypt(ciphertext: &[u8], key: &[u8]) -> Vec<u8>
+```
+
+The Advanced Encryption Standard (AES) block cipher with support for 128-, 192-, and 256-bit keys. The implementation covers SubBytes, ShiftRows, MixColumns, and AddRoundKey operations as specified in FIPS 197.
+
+### ChaCha20
+
+```rust
+pub fn chacha20_encrypt(key: &[u8; 32], nonce: &[u8; 12], counter: u32, data: &[u8]) -> Vec<u8>
+```
+
+ChaCha20 is a stream cipher designed by Daniel J. Bernstein. It generates a keystream from a 256-bit key, 96-bit nonce, and 32-bit block counter, then XORs that keystream with plaintext. Encryption and decryption are the same operation.
+
+### Salsa20
+
+```rust
+pub fn salsa20_encrypt(key: &[u8; 32], nonce: &[u8; 8], data: &[u8]) -> Vec<u8>
+```
+
+Salsa20 is a stream cipher also designed by Bernstein and is the predecessor to ChaCha20. It uses a 512-bit block function built from 32-bit add-rotate-XOR operations.
+
+### TEA (Tiny Encryption Algorithm)
+
+```rust
+pub fn tea_encrypt(data: &mut [u32; 2], key: &[u32; 4])
+pub fn tea_decrypt(data: &mut [u32; 2], key: &[u32; 4])
+```
+
+TEA encrypts 64-bit blocks using a 128-bit key with 64 Feistel rounds and a magic constant derived from the golden ratio.
+
+### Diffie-Hellman key exchange
+
+```rust
+pub fn generate_private_key(bits: u32) -> u64
+pub fn generate_public_key(private_key: u64, generator: u64, prime: u64) -> u64
+pub fn compute_shared_secret(
+    their_public_key: u64,
+    my_private_key: u64,
+    prime: u64,
+) -> u64
+```
+
+Implements the Diffie-Hellman protocol for establishing a shared secret over an insecure channel. Both parties agree on a prime `p` and generator `g`, exchange public keys `g^a mod p` and `g^b mod p`, and each computes `g^(ab) mod p` independently.
+
+  </Tab>
+  <Tab title="Hash functions">
+
+## Hash functions
+
+Cryptographic hash functions map arbitrary-length input to a fixed-length digest. A secure hash function is collision-resistant, preimage-resistant, and second-preimage-resistant.
+
+### SHA-2 family
+
+SHA-2 is designed by the NSA and standardized in FIPS 180-4. It is built on the Merkle-Damgård construction with a Davies-Meyer compression function. All six variants share the same core; they differ in word size, number of rounds, initial values, and digest length.
+
+| Function | Word width | Rounds | Digest |
+|----------|-----------|--------|--------|
+| SHA-224 | 32-bit | 64 | 224 bits |
+| SHA-256 | 32-bit | 64 | 256 bits |
+| SHA-384 | 64-bit | 80 | 384 bits |
+| SHA-512 | 64-bit | 80 | 512 bits |
+| SHA-512/224 | 64-bit | 80 | 224 bits |
+| SHA-512/256 | 64-bit | 80 | 256 bits |
+
+```rust
+pub fn sha256(msg: &[u8]) -> [u8; 32]
+pub fn sha224(msg: &[u8]) -> [u8; 28]
+pub fn sha512(msg: &[u8]) -> [u8; 64]
+pub fn sha384(msg: &[u8]) -> [u8; 48]
+pub fn sha512_224(msg: &[u8]) -> [u8; 28]
+pub fn sha512_256(msg: &[u8]) -> [u8; 32]
+```
+
+Each function pads the message, processes 512-bit (SHA-256/224) or 1024-bit (SHA-512 family) blocks through the compression function, and returns the digest as a fixed-size byte array.
+
+### SHA-1
+
+```rust
+pub fn sha1(msg: &[u8]) -> [u8; 20]
+```
+
+SHA-1 produces a 160-bit (20-byte) digest. It is no longer considered secure against collision attacks (SHAttered, 2017) but is included for educational and compatibility purposes.
+
+### SHA-3 (Keccak)
+
+```rust
+pub fn sha3_224(msg: &[u8]) -> [u8; 28]
+pub fn sha3_256(msg: &[u8]) -> [u8; 32]
+pub fn sha3_384(msg: &[u8]) -> [u8; 48]
+pub fn sha3_512(msg: &[u8]) -> [u8; 64]
+```
+
+SHA-3 is based on the Keccak sponge construction rather than Merkle-Damgård. It absorbs input into a 1600-bit state using the Keccak-f permutation and squeezes the digest out.
+
+### BLAKE2b
+
+```rust
+pub fn blake2b(msg: &[u8], key: &[u8]) -> [u8; 64]
+```
+
+BLAKE2b is an optimized cryptographic hash function targeting 64-bit platforms. It produces up to 64 bytes of output, supports keyed hashing (making it suitable as a MAC), and is faster than SHA-2 on modern hardware.
+
+  </Tab>
+  <Tab title="Encoding">
+
+## Encoding
+
+Binary-to-text encoding schemes represent arbitrary byte sequences as printable ASCII characters. They are used for data serialization, email attachments, URL-safe data, and more.
+
+### XOR
+
+XOR encryption applies a single byte key to every byte of the input. It is symmetric: applying the same key twice recovers the original data.
+
+```rust
+pub fn xor(text: &str, key: u8) -> Vec<u8>
+pub fn xor_bytes(text: &[u8], key: u8) -> Vec<u8>
+```
+
+```rust
+pub fn xor_bytes(text: &[u8], key: u8) -> Vec<u8> {
+    text.iter().map(|c| c ^ key).collect()
+}
+```
+
+```rust
+let ciphered = xor("test string", 32);
+let original = xor_bytes(&ciphered, 32);
+assert_eq!(original, "test string".as_bytes());
+```
+
+### Base16 (hex)
+
+```rust
+pub fn base16_encode(data: &[u8]) -> String
+pub fn base16_decode(data: &str) -> Result<Vec<u8>, String>
+```
+
+Encodes each byte as two lowercase hexadecimal characters. The output is always twice the length of the input.
+
+### Base32
+
+```rust
+pub fn base32_encode(data: &[u8]) -> String
+pub fn base32_decode(data: &str) -> Result<Vec<u8>, String>
+```
+
+Encodes groups of 5 bytes into 8 Base32 characters using the RFC 4648 alphabet (`A`–`Z`, `2`–`7`). Padding (`=`) is added to make the output length a multiple of 8.
+
+### Base64
+
+```rust
+pub fn base64_encode(data: &[u8]) -> String
+pub fn base64_decode(data: &str) -> Result<Vec<u8>, String>
+```
+
+Encodes groups of 3 bytes into 4 Base64 characters using the standard RFC 4648 alphabet (`A`–`Z`, `a`–`z`, `0`–`9`, `+`, `/`). Used extensively in MIME email and HTTP.
+
+### Base85 (ASCII85)
+
+```rust
+pub fn base85_encode(data: &[u8]) -> String
+pub fn base85_decode(data: &str) -> Result<Vec<u8>, String>
+```
+
+Encodes 4 bytes as 5 printable ASCII characters, achieving better compression than Base64 (25% overhead vs 33%). Used in PDF and some network protocols.
+
+  </Tab>
+</Tabs>

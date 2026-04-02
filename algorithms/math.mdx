@@ -1,0 +1,674 @@
+---
+title: 'Mathematics'
+description: 'Over 80 mathematical algorithms implemented in Rust, covering number theory, linear algebra, calculus, geometry, and neural network activation functions.'
+keywords: ['math', 'algorithms', 'rust', 'number theory', 'linear algebra', 'fft', 'matrix', 'primes', 'activation functions']
+---
+
+The `math` module contains more than 80 algorithms spanning pure mathematics and applied computation. Algorithms are generic where possible and lean on Rust's type system for correctness.
+
+<Tabs>
+  <Tab title="Number Theory & Primes">
+
+## Number theory & primes
+
+These algorithms work with the properties of integers — primality, divisors, and efficient computation over modular arithmetic.
+
+### Prime check
+
+A trial-division primality test. Checks only odd divisors up to √n, making it O(√n).
+
+```rust
+pub fn prime_check(num: usize) -> bool {
+    if (num > 1) && (num < 4) {
+        return true;
+    } else if (num < 2) || (num.is_multiple_of(2)) {
+        return false;
+    }
+
+    let stop: usize = (num as f64).sqrt() as usize + 1;
+    for i in (3..stop).step_by(2) {
+        if num.is_multiple_of(i) {
+            return false;
+        }
+    }
+    true
+}
+```
+
+### Sieve of Eratosthenes
+
+Returns all primes up to `num` (inclusive) using a boolean sieve. Composite marking stops at √num; primes beyond that are collected in a second pass.
+
+```rust
+pub fn sieve_of_eratosthenes(num: usize) -> Vec<usize> {
+    let mut result: Vec<usize> = Vec::new();
+    if num >= 2 {
+        let mut sieve: Vec<bool> = vec![true; num + 1];
+        sieve[0] = false;
+        sieve[1] = false;
+        let end: usize = (num as f64).sqrt() as usize;
+        update_sieve(&mut sieve, end, num, &mut result);
+        result.extend(extract_remaining_primes(&sieve, end + 1));
+    }
+    result
+}
+```
+
+**Example**
+
+```rust
+let primes = sieve_of_eratosthenes(30);
+// → [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
+```
+
+### Miller-Rabin primality test
+
+A probabilistic primality test. Returns `0` for a probable prime, or a witness value if the number is composite. With the base set `[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]` the test is deterministic for all 64-bit integers.
+
+```rust
+pub fn miller_rabin(number: u64, bases: &[u64]) -> u64
+```
+
+A `BigUint` variant is also provided for arbitrarily large numbers:
+
+```rust
+pub fn big_miller_rabin(number_ref: &BigUint, bases: &[u64]) -> u64
+```
+
+**Example**
+
+```rust
+let bases = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
+assert_eq!(miller_rabin(2003, &bases), 0);      // prime
+assert_ne!(miller_rabin(2004, &bases), 0);      // composite
+```
+
+### Greatest common divisor
+
+Three variants are provided: recursive Euclidean, iterative Euclidean, and Stein's binary GCD. All handle negative inputs by returning the absolute GCD.
+
+```rust
+pub fn greatest_common_divisor_recursive(a: i64, b: i64) -> i64
+pub fn greatest_common_divisor_iterative(mut a: i64, mut b: i64) -> i64
+pub fn greatest_common_divisor_stein(a: u64, b: u64) -> u64
+```
+
+Stein's algorithm avoids division entirely, using only bit shifts and subtraction:
+
+```rust
+pub fn greatest_common_divisor_stein(a: u64, b: u64) -> u64 {
+    match ((a, b), (a & 1, b & 1)) {
+        ((x, y), _) if x == y => y,
+        ((0, x), _) | ((x, 0), _) => x,
+        ((x, y), (0, 1)) | ((y, x), (1, 0)) => greatest_common_divisor_stein(x >> 1, y),
+        ((x, y), (0, 0)) => greatest_common_divisor_stein(x >> 1, y >> 1) << 1,
+        ((x, y), (1, 1)) => {
+            let (x, y) = (min(x, y), max(x, y));
+            greatest_common_divisor_stein((y - x) >> 1, x)
+        }
+        _ => unreachable!(),
+    }
+}
+```
+
+### Binary exponentiation
+
+Computes n^p in O(log p) multiplications by processing the binary representation of the exponent.
+
+```rust
+pub fn binary_exponentiation(mut n: u64, mut p: u32) -> u64 {
+    let mut result_pow: u64 = 1;
+    while p > 0 {
+        if p & 1 == 1 {
+            result_pow *= n;
+        }
+        p >>= 1;
+        n *= n;
+    }
+    result_pow
+}
+```
+
+**Example**: `binary_exponentiation(2, 10)` → `1024` using only 4 multiplications.
+
+### Additional algorithms
+
+| Algorithm | Description |
+|---|---|
+| `extended_euclidean_algorithm` | Returns GCD and Bézout coefficients |
+| `gcd_of_n_numbers` | GCD over a slice of numbers |
+| `lcm_of_n_numbers` | LCM over a slice of numbers |
+| `linear_sieve` | Sieve that computes smallest prime factors |
+| `modular_exponential` | Modular exponentiation: (base^exp) % mod |
+| `miller_rabin` / `big_miller_rabin` | Probabilistic primality for u64 and BigUint |
+| `mersenne_primes` | Checks for Mersenne primes (2^p − 1) |
+| `pollard_rho` | Pollard's rho integer factorisation |
+| `trial_division` | Factorisation by trial division |
+| `prime_factors` | All prime factors of n |
+| `chinese_remainder_theorem` | Solves simultaneous congruences |
+| `baby_step_giant_step` | Discrete logarithm in O(√n) |
+| `quadratic_residue` | Tonelli–Shanks square root mod p |
+| `nthprime` | Returns the nth prime |
+
+  </Tab>
+  <Tab title="Arithmetic & Algebra">
+
+## Arithmetic & algebra
+
+### Factorial
+
+Three implementations are provided: iterative (using `product`), recursive, and arbitrary-precision via `BigUint`.
+
+```rust
+pub fn factorial(number: u64) -> u64 {
+    if number == 0 || number == 1 {
+        1
+    } else {
+        (2..=number).product()
+    }
+}
+
+pub fn factorial_recursive(n: u64) -> u64 {
+    if n == 0 || n == 1 {
+        1
+    } else {
+        n * factorial_recursive(n - 1)
+    }
+}
+
+pub fn factorial_bigmath(num: u32) -> BigUint
+```
+
+<Note>
+`factorial` overflows `u64` at n = 21. Use `factorial_bigmath` for larger inputs — it uses the `num-bigint` crate and has no practical upper bound.
+</Note>
+
+### Additional arithmetic algorithms
+
+| Algorithm | Description |
+|---|---|
+| `binary_exponentiation` | n^p in O(log p) |
+| `fast_power` | Modular fast power |
+| `karatsuba_multiplication` | O(n^1.585) integer multiplication |
+| `combinations` | Binomial coefficient C(n, k) |
+| `binomial_coefficient` | Combinatorial C(n, k) |
+| `pascal_triangle` | Pascal's triangle up to row n |
+| `collatz_sequence` | Collatz (3n+1) sequence |
+| `armstrong_number` | Checks Armstrong numbers |
+| `sum_of_digits` | Sum of digits of n |
+| `sum_of_geometric_progression` | Sum of a geometric series |
+| `sum_of_harmonic_series` | Partial sum of the harmonic series |
+| `geometric_series` | nth term of a geometric series |
+| `decimal_to_fraction` | Converts a decimal to a fraction |
+| `average` | Mean, median, mode |
+| `interquartile_range` | IQR of a dataset |
+| `abs` | Absolute value without std |
+| `ceil` | Ceiling without std |
+| `signum` | Sign function (−1, 0, 1) |
+| `square_root` | Integer square root (Newton) |
+| `logarithm` | Natural logarithm approximation |
+| `interpolation` | Linear interpolation |
+| `least_square_approx` | Least-squares linear regression |
+| `newton_raphson` | Root-finding via Newton-Raphson |
+| `postfix_evaluation` | Evaluates postfix (RPN) expressions |
+| `infix_to_postfix` | Shunting-yard infix → postfix |
+| `interest` | Simple and compound interest |
+| `zellers_congruence_algorithm` | Day of the week for any date |
+| `doomsday` | Doomsday rule for day-of-week |
+| `random` | Linear congruential PRNG |
+| `sprague_grundy_theorem` | Sprague-Grundy values for combinatorial games |
+
+  </Tab>
+  <Tab title="Linear Algebra / Matrix">
+
+## Linear algebra / matrix
+
+### Matrix type and operations
+
+The `matrix_ops` module provides a generic `Matrix<T>` backed by a flat `Vec<T>`. The `MatrixElement` trait constrains element types to those supporting `Add`, `Sub`, `Mul`, `AddAssign`, and `Copy`. It is pre-implemented for `i16`, `i32`, `i64`, `i128`, `u8`, `u16`, `u32`, `u128`, `f32`, and `f64`.
+
+```rust
+pub struct Matrix<T: MatrixElement> {
+    data: Vec<T>,
+    rows: usize,
+    cols: usize,
+}
+
+impl<T: MatrixElement> Matrix<T> {
+    pub fn new(data: Vec<T>, rows: usize, cols: usize) -> Self
+    pub fn zero(rows: usize, cols: usize) -> Self
+    pub fn identity(len: usize) -> Self
+    pub fn transpose(&self) -> Self
+}
+```
+
+Operator overloads are provided for `+`, `-`, `*` (matrix × matrix), and `*` (matrix × scalar):
+
+```rust
+impl<T: MatrixElement> Add<&Matrix<T>> for &Matrix<T>  { ... }
+impl<T: MatrixElement> Sub for &Matrix<T>              { ... }
+impl<T: MatrixElement> Mul for &Matrix<T>              { ... }   // matrix multiply
+impl<T: MatrixElement> Mul<T> for &Matrix<T>           { ... }   // scalar multiply
+```
+
+A convenience macro is provided for literal construction:
+
+```rust
+let a = matrix![
+    [1, 2, 3],
+    [4, 5, 6],
+];
+let b = Matrix::<f64>::identity(3);
+let c = &a + &b;
+```
+
+### Gaussian elimination
+
+Solves a square system Ax = b represented as an augmented matrix. Returns a `Vec<f32>` of solutions.
+
+```rust
+pub fn gaussian_elimination(matrix: &mut [Vec<f32>]) -> Vec<f32> {
+    let size = matrix.len();
+    assert_eq!(size, matrix[0].len() - 1);
+    // forward elimination
+    for i in 0..size - 1 {
+        for j in i..size - 1 {
+            echelon(matrix, i, j);
+        }
+    }
+    // back substitution
+    for i in (1..size).rev() {
+        eliminate(matrix, i);
+    }
+    let mut result: Vec<f32> = vec![0f32; size];
+    for i in 0..size {
+        result[i] = matrix[i][size] / matrix[i][i];
+    }
+    result
+}
+```
+
+**Example**
+
+```rust
+let mut matrix: Vec<Vec<f32>> = vec![
+    vec![2.0, 1.0, -1.0, 8.0],
+    vec![-3.0, -1.0, 2.0, -11.0],
+    vec![-2.0, 1.0, 2.0, -3.0],
+];
+let solution = gaussian_elimination(&mut matrix);
+// solution ≈ [2.0, 3.0, -1.0]
+```
+
+### Fast Fourier Transform (FFT)
+
+The FFT module uses a custom `Complex64` struct and implements the Cooley–Tukey radix-2 DIT algorithm. Three functions are exported:
+
+```rust
+// Compute the bit-reversal input permutation for length `length`
+pub fn fast_fourier_transform_input_permutation(length: usize) -> Vec<usize>
+
+// Forward FFT: real-valued input → complex-valued output
+pub fn fast_fourier_transform(input: &[f64], input_permutation: &[usize]) -> Vec<Complex64>
+
+// Inverse FFT: complex-valued input → real-valued output
+pub fn inverse_fast_fourier_transform(
+    input: &[Complex64],
+    input_permutation: &[usize],
+) -> Vec<f64>
+```
+
+**Example: polynomial squaring**
+
+```rust
+let mut poly = vec![1.0f64, 1.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0];
+let perm = fast_fourier_transform_input_permutation(poly.len());
+let mut fft = fast_fourier_transform(&poly, &perm);
+for x in fft.iter_mut() { *x *= *x; }
+let result = inverse_fast_fourier_transform(&fft, &perm);
+// result coefficients: [1, 2, 1, 4, 4, 0, 4, 0, 0]
+```
+
+### Additional linear algebra algorithms
+
+| Algorithm | Description |
+|---|---|
+| `vector_cross_product` | 3D cross product of two vectors |
+| `euclidean_distance` | Euclidean distance between two points |
+| `least_square_approx` | Least-squares linear regression |
+| `elliptic_curve` | Point addition on elliptic curves |
+
+  </Tab>
+  <Tab title="Calculus & Integration">
+
+## Calculus & integration
+
+### Simpson's rule integration
+
+Approximates ∫f(x)dx over [a, b] using composite Simpson's 1/3 rule with `n` subintervals.
+
+```rust
+pub fn simpsons_integration<F>(f: F, a: f64, b: f64, n: usize) -> f64
+where
+    F: Fn(f64) -> f64,
+```
+
+Each subinterval contributes `(h/6) * (f(x0) + 4*f(x1) + f(x2))` where `h = (b-a)/n`.
+
+**Example**
+
+```rust
+let result = simpsons_integration(|x: f64| x.powi(2), 0.0, 1.0, 100);
+// result ≈ 0.3333... (error < 1e-6)
+```
+
+### Additional calculus algorithms
+
+| Algorithm | Description |
+|---|---|
+| `area_under_curve` | Numerical integration (rectangle method) |
+| `trapezoidal_integration` | Trapezoidal rule integration |
+| `simpsons_integration` | Simpson's 1/3 rule integration |
+| `newton_raphson` | Root-finding: xₙ₊₁ = xₙ − f(xₙ)/f′(xₙ) |
+| `square_root` | Integer Newton-Raphson square root |
+| `logarithm` | Natural logarithm via Taylor series |
+
+  </Tab>
+  <Tab title="Geometry / Trigonometry">
+
+## Geometry / trigonometry
+
+### Trigonometric functions
+
+MacLaurin series implementations of sine and cosine, with configurable tolerance. Both handle arguments larger than 2π by stripping full periods first.
+
+```rust
+pub fn sine<T: Into<f64>>(x: T, tol: f64) -> f64
+pub fn cosine<T: Into<f64>>(x: T, tol: f64) -> f64
+pub fn tan<T: Into<f64> + Copy>(x: T, tol: f64) -> f64
+pub fn cotan<T: Into<f64> + Copy>(x: T, tol: f64) -> f64
+
+// Degree variants
+pub fn sine_no_radian_arg<T: Into<f64>>(x: T, tol: f64) -> f64
+pub fn cosine_no_radian_arg<T: Into<f64>>(x: T, tol: f64) -> f64
+pub fn tan_no_radian_arg<T: Into<f64> + Copy>(x: T, tol: f64) -> f64
+pub fn cotan_no_radian_arg<T: Into<f64> + Copy>(x: T, tol: f64) -> f64
+```
+
+<Tip>
+Pass `tol = 1e-6` for most practical uses. A tighter tolerance (e.g. `1e-10`) increases iteration count but reduces rounding error.
+</Tip>
+
+### Additional geometry algorithms
+
+| Algorithm | Description |
+|---|---|
+| `area_of_polygon` | Shoelace formula for polygon area |
+| `euclidean_distance` | Euclidean distance in n dimensions |
+| `vector_cross_product` | 3D cross product |
+| `elliptic_curve` | Elliptic curve point addition |
+
+  </Tab>
+  <Tab title="Activation Functions">
+
+## Activation functions
+
+These element-wise functions are used in neural networks. All operate on `Vec<f32>` and mutate in place (except `softmax`, which returns a new `Vec`).
+
+### ReLU (Rectified Linear Unit)
+
+f(x) = max(0, x)
+
+```rust
+pub fn relu(array: &mut Vec<f32>) -> &mut Vec<f32> {
+    for value in &mut *array {
+        if value <= &mut 0. {
+            *value = 0.;
+        }
+    }
+    array
+}
+```
+
+### Sigmoid
+
+f(x) = 1 / (1 + e^(−x))
+
+```rust
+pub fn sigmoid(array: &mut Vec<f32>) -> &mut Vec<f32> {
+    for value in &mut *array {
+        *value = 1. / (1. + E.powf(-1. * *value));
+    }
+    array
+}
+```
+
+### Softmax
+
+Converts a vector of real numbers into a probability distribution. Returns a new `Vec<f32>` that sums to 1.
+
+```rust
+pub fn softmax(array: Vec<f32>) -> Vec<f32> {
+    let mut softmax_array = array;
+    for value in &mut softmax_array {
+        *value = E.powf(*value);
+    }
+    let sum: f32 = softmax_array.iter().sum();
+    for value in &mut softmax_array {
+        *value /= sum;
+    }
+    softmax_array
+}
+```
+
+**Example**
+
+```rust
+let probs = softmax(vec![9.0, 0.5, -3.0, 0.0, 3.0]);
+// ≈ [0.997, 0.0002, 0.000006, 0.000123, 0.00247]
+```
+
+### Tanh (Hyperbolic tangent)
+
+f(x) = (e^x − e^(−x)) / (e^x + e^(−x))
+
+```rust
+pub fn tanh(array: &mut Vec<f32>) -> &mut Vec<f32> {
+    for value in &mut *array {
+        *value = (2. / (1. + E.powf(-2. * *value))) - 1.;
+    }
+    array
+}
+```
+
+### Additional activation functions
+
+| Function | Formula |
+|---|---|
+| `leaky_relu` | f(x) = x if x > 0, else α·x |
+| `exponential_linear_unit` | f(x) = x if x ≥ 0, else α·(eˣ − 1) |
+| `gaussian_error_linear_unit` | f(x) = x · Φ(x) |
+| `huber_loss` | Smooth L1 loss for regression |
+| `cross_entropy_loss` | Cross-entropy loss for classification |
+
+  </Tab>
+</Tabs>
+
+---
+
+## All available functions
+
+<AccordionGroup>
+  <Accordion title="Number theory & primes (14 algorithms)">
+    - `prime_check` — Trial-division primality test, O(√n)
+    - `sieve_of_eratosthenes` — All primes up to n, O(n log log n)
+    - `linear_sieve` — Sieve with smallest prime factor table
+    - `miller_rabin` — Probabilistic primality test for u64
+    - `big_miller_rabin` — Probabilistic primality test for BigUint
+    - `greatest_common_divisor_recursive` — Euclidean GCD (recursive)
+    - `greatest_common_divisor_iterative` — Euclidean GCD (iterative)
+    - `greatest_common_divisor_stein` — Binary GCD (Stein's algorithm)
+    - `gcd_of_n_numbers` — GCD over a slice
+    - `lcm_of_n_numbers` — LCM over a slice
+    - `extended_euclidean_algorithm` — GCD with Bézout coefficients
+    - `chinese_remainder_theorem` — Simultaneous congruence solver
+    - `baby_step_giant_step` — Discrete logarithm in O(√n)
+    - `quadratic_residue` — Tonelli–Shanks modular square root
+  </Accordion>
+  <Accordion title="Arithmetic & algebra (26 algorithms)">
+    - `factorial` / `factorial_recursive` / `factorial_bigmath`
+    - `binary_exponentiation` — n^p in O(log p)
+    - `fast_power` — Modular fast power
+    - `modular_exponential` — (base^exp) % mod
+    - `karatsuba_multiplication` — Sub-quadratic multiplication
+    - `combinations` / `binomial_coefficient` — C(n, k)
+    - `pascal_triangle` — Rows of Pascal's triangle
+    - `collatz_sequence` — 3n+1 sequence
+    - `armstrong_number` — Armstrong number check
+    - `sum_of_digits` / `sum_of_geometric_progression` / `sum_of_harmonic_series`
+    - `geometric_series` — nth term
+    - `decimal_to_fraction` — Rational approximation
+    - `average` — Mean, median, mode
+    - `interquartile_range`
+    - `abs` / `ceil` / `signum` / `square_root` / `logarithm`
+    - `interpolation` — Linear interpolation
+    - `least_square_approx` — Linear regression
+    - `newton_raphson` — Root-finding
+    - `postfix_evaluation` / `infix_to_postfix`
+    - `interest` — Simple and compound interest
+    - `zellers_congruence_algorithm` / `doomsday`
+    - `random` — LCG PRNG
+    - `sprague_grundy_theorem`
+  </Accordion>
+  <Accordion title="Primes: special forms (6 algorithms)">
+    - `mersenne_primes` — Checks 2^p − 1 primality
+    - `nthprime` — The nth prime number
+    - `perfect_numbers` / `faster_perfect_numbers` — Perfect number detection
+    - `pollard_rho` — Pollard's rho factorisation
+    - `trial_division` — Factorisation by trial division
+    - `prime_factors` — All prime factors of n
+    - `prime_numbers` — Prime generation with trial division
+  </Accordion>
+  <Accordion title="Sequences & combinatorics (8 algorithms)">
+    - `bell_numbers` — Bell numbers (partition counting)
+    - `catalan_numbers` — nth Catalan number
+    - `lucas_series` — Lucas sequence
+    - `sylvester_sequence` — Sylvester's sequence
+    - `frizzy_number` — Frizzy number detection
+    - `square_pyramidal_numbers` — 1² + 2² + … + n²
+    - `perfect_square` / `perfect_cube` — Square/cube detection
+    - `aliquot_sum` / `amicable_numbers` — Aliquot sums and amicable pairs
+    - `factors` — All factors of n
+  </Accordion>
+  <Accordion title="Linear algebra & matrix (5 algorithms)">
+    - `Matrix::new` / `zero` / `identity` / `transpose`
+    - `Matrix` `+`, `-`, `*` operator overloads
+    - `gaussian_elimination` — Solve linear systems
+    - `fast_fourier_transform` / `inverse_fast_fourier_transform`
+    - `fast_fourier_transform_input_permutation` — Bit-reversal permutation
+    - `vector_cross_product` — 3D cross product
+    - `euclidean_distance`
+    - `elliptic_curve` — Elliptic curve arithmetic
+  </Accordion>
+  <Accordion title="Calculus & numerical methods (4 algorithms)">
+    - `simpsons_integration` — Composite Simpson's rule
+    - `trapezoidal_integration` — Trapezoidal rule
+    - `area_under_curve` — Rectangle method
+    - `newton_raphson` — Root-finding
+    - `interpolation` — Linear interpolation
+    - `least_square_approx` — Least-squares line fit
+  </Accordion>
+  <Accordion title="Geometry & trigonometry (6 algorithms)">
+    - `sine` / `cosine` / `tan` / `cotan` — MacLaurin series (radians)
+    - `sine_no_radian_arg` / `cosine_no_radian_arg` / `tan_no_radian_arg` / `cotan_no_radian_arg` — Degree variants
+    - `area_of_polygon` — Shoelace formula
+    - `euclidean_distance`
+    - `vector_cross_product`
+    - `elliptic_curve`
+  </Accordion>
+  <Accordion title="Activation functions (7 algorithms)">
+    - `relu(array: &mut Vec<f32>) -> &mut Vec<f32>`
+    - `sigmoid(array: &mut Vec<f32>) -> &mut Vec<f32>`
+    - `softmax(array: Vec<f32>) -> Vec<f32>`
+    - `tanh(array: &mut Vec<f32>) -> &mut Vec<f32>`
+    - `leaky_relu`
+    - `exponential_linear_unit`
+    - `gaussian_error_linear_unit`
+  </Accordion>
+  <Accordion title="Loss functions (2 algorithms)">
+    - `huber_loss` — Smooth L1 loss
+    - `cross_entropy_loss` — Log-loss for classification
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Additional modules
+
+### Navigation
+
+The `navigation` module provides geodesic calculations over a spherical Earth model (radius = 6 371 000 m).
+
+```rust
+// Haversine formula: great-circle distance in metres between two (lat, lng) points in decimal degrees.
+pub fn haversine(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64
+
+// Initial compass bearing (forward azimuth) from point 1 to point 2, in degrees [0, 360).
+pub fn bearing(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64
+
+// Rhumb-line (constant-bearing) distance in metres between two points.
+pub fn rhumb_line(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64
+```
+
+### Signal analysis
+
+The `signal_analysis` module contains the **YIN algorithm** for fundamental frequency (pitch) estimation from audio samples.
+
+```rust
+pub struct YinResult { /* private */ }
+
+impl YinResult {
+    pub fn get_frequency(&self) -> f64
+    pub fn get_frequency_with_interpolation(&self) -> f64
+}
+
+pub fn yin(signal: &[f64], sample_rate: f64, threshold: f64) -> YinResult
+```
+
+YIN computes the cumulative mean normalized difference function (CMNDF) over the signal, then picks the lag corresponding to the first local minimum below `threshold`. `get_frequency_with_interpolation` uses parabolic interpolation around the best lag for improved accuracy.
+
+### Big integer arithmetic
+
+The `big_integer` module requires the `big-math` feature (enabled by default) and uses the `num-bigint` crate.
+
+```rust
+// Borwein's 1985 algorithm: computes n! as a product of prime powers, then multiplies.
+// Much faster than naive iteration for large n.
+pub fn fast_factorial(n: usize) -> BigUint
+
+// Schoolbook big-integer multiplication (for reference/education).
+pub fn multiply(a: &BigUint, b: &BigUint) -> BigUint
+
+// Poly1305 message authentication: computes a 16-byte MAC over a message using a 32-byte key.
+pub fn poly1305(key: &[u8; 32], msg: &[u8]) -> [u8; 16]
+```
+
+### General algorithms
+
+The `general` module collects miscellaneous algorithms that don't fit a single category.
+
+| Function | Description |
+|---|---|
+| `convex_hull(points)` | Graham scan convex hull (also in `geometry`) |
+| `fisher_yates_shuffle(arr, rng)` | Unbiased in-place shuffle |
+| `genetic::run(population, generations, rng)` | Generic genetic algorithm framework (`Chromosome` trait) |
+| `hanoi(n, from, to, via)` | Tower of Hanoi move sequence |
+| `huffman_encoding::encode(data)` | Huffman encoding (also in `compression`) |
+| `kadane_algorithm(arr)` | Maximum subarray sum (Kadane's) |
+| `kmeans(points, k, max_iter)` | K-means clustering (also in `machine_learning`) |
+| `mex(set)` | Minimum excludant (smallest non-negative integer not in set) |
+| `permutations::heap(arr)` | Heap's permutation algorithm |
+| `permutations::naive(arr)` | Naive recursive permutation generator |
+| `permutations::steinhaus_johnson_trotter(arr)` | Adjacent-swap permutations |
+| `subarray_sum_equals_k(arr, k)` | Count subarrays summing to k |
+| `two_sum(arr, target)` | Two-sum problem (returns index pair) |

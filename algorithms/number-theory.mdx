@@ -1,0 +1,174 @@
+---
+title: 'Number Theory'
+description: 'Euler totient functions and k-th factor algorithms implemented in Rust, with mathematical background and cryptographic context.'
+keywords: ['number theory', 'euler totient', 'phi function', 'kth factor', 'rsa', 'rust', 'algorithms']
+---
+
+The `number_theory` module provides three functions that work with fundamental properties of integers: two variants of Euler's totient function and a k-th factor finder.
+
+<Note>
+These functions complement the prime-related algorithms in the `math` module. For primality testing (sieve, Miller-Rabin) and GCD, see the [Mathematics](/algorithms/math) page.
+</Note>
+
+---
+
+## Euler's totient function
+
+Euler's totient function φ(n) counts the positive integers up to n that are coprime with n — that is, integers k where gcd(k, n) = 1.
+
+For any positive integer n with the prime factorisation n = p₁^a₁ · p₂^a₂ · … · pₖ^aₖ, the formula is:
+
+```
+φ(n) = n · ∏(1 − 1/pᵢ)
+```
+
+**Key values:**
+- φ(1) = 1
+- φ(p) = p − 1 for any prime p
+- φ(pᵏ) = pᵏ − pᵏ⁻¹ for prime powers
+- φ is multiplicative: φ(mn) = φ(m)φ(n) when gcd(m, n) = 1
+
+<Note>
+Euler's totient function is central to RSA encryption. The RSA key generation step computes φ(n) = φ(p)·φ(q) = (p−1)(q−1) for two large primes p and q. The private exponent d is then the modular inverse of the public exponent e modulo φ(n): d ≡ e⁻¹ (mod φ(n)). The security of RSA rests on the difficulty of computing φ(n) without knowing the prime factorisation of n.
+</Note>
+
+### `euler_totient` — single value
+
+Computes φ(n) for a single n. Factorises n by trial division up to √n, then applies the product formula. Runs in O(√n).
+
+```rust
+pub fn euler_totient(n: u64) -> u64 {
+    let mut result = n;
+    let mut num = n;
+    let mut p = 2;
+
+    while p * p <= num {
+        if num.is_multiple_of(p) {
+            while num.is_multiple_of(p) {
+                num /= p;
+            }
+            result -= result / p;
+        }
+        p += 1;
+    }
+
+    if num > 1 {
+        result -= result / num;
+    }
+
+    result
+}
+```
+
+The inner `while num.is_multiple_of(p)` loop fully divides out each prime factor before applying the formula. The final `if num > 1` handles the case where n has a large prime factor that was not encountered during the √n loop.
+
+**Examples**
+
+```rust
+assert_eq!(euler_totient(1),    1);   // φ(1) = 1
+assert_eq!(euler_totient(7),    6);   // 7 is prime: φ(7) = 6
+assert_eq!(euler_totient(12),   4);   // 12 = 2² · 3 → φ = 12·(1−½)·(1−⅓) = 4
+assert_eq!(euler_totient(100), 40);   // 100 = 2² · 5² → φ = 100·½·⅘ = 40
+```
+
+---
+
+### `compute_totient` — all values up to n
+
+Computes φ(k) for every k in [1, n] using a sieve approach similar to the Sieve of Eratosthenes. Initialises `phi[i] = i`, then for each prime p updates all multiples: `phi[i] = (phi[i] / p) * (p - 1)`. Returns a `Vec<i32>` of length n containing φ(1) through φ(n).
+
+```rust
+pub fn compute_totient(n: i32) -> Vec<i32> {
+    let mut phi: Vec<i32> = Vec::new();
+
+    for i in 0..=n {
+        phi.push(i);
+    }
+
+    for p in 2..=n {
+        if phi[p as usize] == p {
+            phi[p as usize] = p - 1;
+            for i in ((2 * p)..=n).step_by(p as usize) {
+                phi[i as usize] = (phi[i as usize] / p) * (p - 1);
+            }
+        }
+    }
+
+    phi[1..].to_vec()
+}
+```
+
+When `phi[p] == p`, p has not been modified, which means it is prime. The update formula `(phi[i] / p) * (p - 1)` accumulates the multiplicative factor (1 − 1/p) across all prime factors of i.
+
+**Example**
+
+```rust
+let totients = compute_totient(12);
+// → [1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10, 4]
+//    φ(1) through φ(12)
+```
+
+<Tip>
+Use `compute_totient` when you need totient values for a range of integers — it is more efficient than calling `euler_totient` n times because each prime's multiples are visited only once.
+</Tip>
+
+**Complexity comparison**
+
+| Function | Time | Space | Best for |
+|---|---|---|---|
+| `euler_totient(n)` | O(√n) | O(1) | Single lookup |
+| `compute_totient(n)` | O(n log log n) | O(n) | Range [1, n] |
+
+---
+
+## K-th factor
+
+Returns the k-th smallest divisor of n, or −1 if n has fewer than k divisors. Divisors are collected in ascending order by iterating from 1 to n and stopping as soon as the k-th divisor is found.
+
+```rust
+pub fn kth_factor(n: i32, k: i32) -> i32 {
+    let mut factors: Vec<i32> = Vec::new();
+    let k = (k as usize) - 1;
+    for i in 1..=n {
+        if n % i == 0 {
+            factors.push(i);
+        }
+        if let Some(number) = factors.get(k) {
+            return *number;
+        }
+    }
+    -1
+}
+```
+
+<Note>
+The function returns early as soon as the k-th factor is found — it does not enumerate all divisors of n. This makes the best-case cost O(k) rather than O(n).
+</Note>
+
+**Examples**
+
+```rust
+kth_factor(12, 1)  // → 1  (1st factor of 12: 1)
+kth_factor(12, 3)  // → 3  (3rd factor of 12: 1, 2, 3)
+kth_factor(7,  2)  // → 7  (7 is prime; its 2nd factor is 7 itself)
+kth_factor(4,  4)  // → -1 (4 has only 3 factors: 1, 2, 4)
+kth_factor(950, 5) // → 19
+```
+
+**Factors of 12 in order:** 1, 2, 3, 4, 6, 12
+
+---
+
+## RSA cryptography connection
+
+The two totient implementations above directly correspond to the core arithmetic of RSA:
+
+1. **Key generation** — Choose two large distinct primes p and q. Compute n = p·q. The private key uses φ(n) = (p−1)·(q−1), which is equivalent to `euler_totient(n)` when n is a semiprime.
+
+2. **Batch pre-computation** — When generating many RSA key pairs, `compute_totient` can efficiently pre-compute totient values across a range, which is useful for key-size analysis or research.
+
+3. **Euler's theorem** — For any a coprime to n: a^φ(n) ≡ 1 (mod n). RSA encryption (a^e mod n) and decryption (c^d mod n) rely on this identity, with e·d ≡ 1 (mod φ(n)).
+
+<Tip>
+The `miller_rabin` function in the `math` module provides a fast probabilistic primality check for selecting the primes p and q in RSA key generation. With the base set `[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]` it is deterministic for all 64-bit inputs.
+</Tip>

@@ -1,0 +1,224 @@
+---
+title: "Backtracking Algorithms"
+description: "Reference for backtracking algorithm implementations in TheAlgorithms/Rust, including N-Queens, Sudoku, Knight's Tour, Hamiltonian Cycle, graph coloring, and permutations."
+keywords: ["backtracking", "rust", "n-queens", "sudoku", "knight's tour", "hamiltonian cycle", "graph coloring", "permutations", "subset sum"]
+---
+
+Backtracking is a systematic algorithm design technique for problems where you must find solutions satisfying a set of constraints. The approach works in three steps:
+
+1. **Explore** — extend the current partial solution by one choice.
+2. **Check constraint** — if the extended solution violates any constraint, abandon it immediately (prune).
+3. **Backtrack** — undo the last choice and try the next alternative.
+
+This yields a depth-first search of the solution space, discarding branches as soon as they are proven infeasible, which can be dramatically faster than brute-force enumeration in practice.
+
+<Note>
+Backtracking algorithms have exponential worst-case complexity because in the degenerate case every partial solution must be explored. For an input of size n, the search tree can have up to O(n!) or O(k^n) leaves depending on the problem. Constraint propagation and good variable/value ordering heuristics are the primary tools for reducing this cost in practice.
+</Note>
+
+<AccordionGroup>
+  <Accordion title="N-Queens">
+
+Place N queens on an N×N chessboard so that no two queens share a row, column, or diagonal. The implementation uses a mutable 2D `char` board and checks safety before placing each queen.
+
+```rust
+pub fn n_queens_solver(n: usize) -> Vec<Vec<String>>
+```
+
+Each solution is encoded as a vector of strings, one per row, where `'Q'` marks a queen and `'.'` marks an empty cell.
+
+The core recursive function:
+
+```rust
+fn solve_helper(&mut self, row: usize) {
+    if row == self.size {
+        self.solutions
+            .push(self.board.iter().map(|row| row.iter().collect()).collect());
+        return;
+    }
+
+    for col in 0..self.size {
+        if self.is_safe(row, col) {
+            self.board[row][col] = 'Q';
+            self.solve_helper(row + 1);
+            self.board[row][col] = '.';
+        }
+    }
+}
+```
+
+`is_safe` checks the column and both diagonals above the current row in a single pass:
+
+```rust
+fn is_safe(&self, row: usize, col: usize) -> bool {
+    for i in 0..row {
+        if self.board[i][col] == 'Q'
+            || (col >= row - i && self.board[i][col - (row - i)] == 'Q')
+            || (col + row - i < self.size && self.board[i][col + (row - i)] == 'Q')
+        {
+            return false;
+        }
+    }
+    true
+}
+```
+
+The number of solutions grows quickly: N=4 has 2 solutions, N=5 has 10, N=8 has 92.
+
+  </Accordion>
+  <Accordion title="Sudoku solver">
+
+Given a partially filled 9×9 Sudoku grid (0 represents empty cells), find the unique completion that satisfies all row, column, and 3×3-box constraints.
+
+```rust
+pub fn sudoku_solver(board: &[[u8; 9]; 9]) -> Option<[[u8; 9]; 9]>
+```
+
+Returns `Some(solved_board)` if a valid solution exists, or `None` if the puzzle is unsolvable. The solver locates the first empty cell, tries values 1–9 in order, validates the candidate with `is_value_valid`, and recurses. On failure it resets the cell to 0 and continues.
+
+```rust
+fn solve(&mut self) -> bool {
+    let empty_cell = self.find_empty_cell();
+
+    if let Some((row, column)) = empty_cell {
+        for value in 1..=9 {
+            if self.is_value_valid((row, column), value) {
+                self.board[row][column] = value;
+                if self.solve() {
+                    return true;
+                }
+                self.board[row][column] = 0;
+            }
+        }
+    } else {
+        return true;
+    }
+
+    false
+}
+```
+
+  </Accordion>
+  <Accordion title="Knight's Tour">
+
+Find a sequence of knight moves on an N×N chessboard such that the knight visits every square exactly once. The problem is equivalent to finding a Hamiltonian path in the knight-move graph.
+
+```rust
+pub fn knights_tour(n: usize) -> Option<Vec<Vec<usize>>>
+```
+
+Returns a board where each cell contains the move number (1-indexed) at which the knight visited it, or `None` if no tour exists. The Warnsdorff heuristic (choosing the square with fewest onward moves first) is commonly applied to reduce backtracking.
+
+  </Accordion>
+  <Accordion title="Hamiltonian cycle">
+
+Determine whether a graph contains a Hamiltonian cycle — a closed path that visits every vertex exactly once. The backtracking search builds the path vertex by vertex and checks adjacency before extending.
+
+```rust
+pub fn hamiltonian_cycle(graph: &[Vec<usize>], start: usize) -> Option<Vec<usize>>
+```
+
+Returns the cycle as an ordered vertex list (with the start vertex repeated at the end) if one exists, or `None` otherwise. Time complexity is O(n!) in the worst case.
+
+  </Accordion>
+  <Accordion title="Graph coloring">
+
+Assign colors to the vertices of a graph using at most `k` colors such that no two adjacent vertices share a color (the k-coloring problem).
+
+```rust
+pub fn graph_coloring(graph: &[Vec<usize>], k: usize) -> Option<Vec<usize>>
+```
+
+Returns `Some(coloring)` where `coloring[v]` is the color assigned to vertex `v` (0-indexed), or `None` if no valid k-coloring exists. This is NP-complete in general; the backtracking solver is practical for small graphs.
+
+  </Accordion>
+  <Accordion title="Rat in a maze">
+
+Find a path for a rat from the top-left corner to the bottom-right corner of an N×N binary grid, where `1` denotes a passable cell and `0` a wall.
+
+```rust
+pub fn rat_in_maze(maze: &[Vec<u8>]) -> Option<Vec<Vec<u8>>>
+```
+
+Returns a solution grid of the same dimensions where `1` marks cells on the path, or `None` if no path exists. The rat can move right or down (some variants also allow left and up).
+
+  </Accordion>
+  <Accordion title="Subset sum">
+
+Determine whether any subset of a given set of integers sums to a target value, and enumerate all such subsets.
+
+```rust
+pub fn subset_sum(nums: &[i64], target: i64) -> Vec<Vec<i64>>
+```
+
+Returns all subsets (as sorted vectors) that sum to `target`. Duplicates in the input are handled by sorting the array first and skipping repeated elements at the same recursion level, matching the approach used in `permute`.
+
+  </Accordion>
+  <Accordion title="All combinations of size K">
+
+Generate all combinations of size `k` chosen from integers `1..=n` (or from a given slice).
+
+```rust
+pub fn combinations(n: usize, k: usize) -> Vec<Vec<usize>>
+```
+
+Returns combinations in lexicographic order. The number of results is C(n, k). Unlike permutations, order within a combination does not matter.
+
+  </Accordion>
+  <Accordion title="Parentheses generator">
+
+Generate all strings of `n` pairs of balanced parentheses.
+
+```rust
+pub fn generate_parentheses(n: usize) -> Vec<String>
+```
+
+The backtracking maintains open and close counters. It places `'('` when `open < n` and `')'` when `close < open`, ensuring every prefix is a valid partial expression. Returns C(2n, n) / (n+1) strings (the n-th Catalan number).
+
+  </Accordion>
+  <Accordion title="Permutations">
+
+Generate all distinct permutations of a vector of integers. Handles duplicates by sorting the input and skipping repeated elements at the same recursion depth.
+
+```rust
+pub fn permute(mut nums: Vec<isize>) -> Vec<Vec<isize>>
+```
+
+The helper function tracks which elements are in use and skips an element when it equals its predecessor and the predecessor is not currently in use:
+
+```rust
+fn generate(
+    nums: &[isize],
+    current: &mut Vec<isize>,
+    used: &mut Vec<bool>,
+    permutations: &mut Vec<Vec<isize>>,
+) {
+    if current.len() == nums.len() {
+        permutations.push(current.clone());
+        return;
+    }
+
+    for idx in 0..nums.len() {
+        if used[idx] {
+            continue;
+        }
+
+        if idx > 0 && nums[idx] == nums[idx - 1] && !used[idx - 1] {
+            continue;
+        }
+
+        current.push(nums[idx]);
+        used[idx] = true;
+
+        generate(nums, current, used, permutations);
+
+        current.pop();
+        used[idx] = false;
+    }
+}
+```
+
+For `[1, 2, 3]` this produces 6 permutations. For `[1, 1, 2]` the deduplication logic reduces the output to 3 distinct permutations.
+
+  </Accordion>
+</AccordionGroup>

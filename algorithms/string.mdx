@@ -1,0 +1,415 @@
+---
+title: 'String Algorithms'
+description: 'Pattern matching, edit distance, palindrome detection, suffix structures, and string utility algorithms implemented in Rust.'
+keywords: ['string', 'pattern matching', 'KMP', 'Levenshtein', 'Aho-Corasick', 'palindrome', 'suffix array', 'Rust algorithms']
+---
+
+The string module contains 26 algorithms spanning pattern matching, similarity metrics, palindrome detection, and suffix data structures. All implementations operate on UTF-8 strings and are tested against both ASCII and Unicode inputs.
+
+<Tabs>
+  <Tab title="Pattern matching">
+
+## Pattern matching
+
+These algorithms locate one or more patterns inside a longer text. They differ in preprocessing strategy and are suited to different workloads.
+
+| Algorithm | Time complexity | Space complexity | Notes |
+|-----------|----------------|-----------------|-------|
+| Knuth-Morris-Pratt | O(n + m) | O(m) | Optimal for single pattern; no backtracking |
+| Rabin-Karp | O(n + m) avg, O(nm) worst | O(1) | Rolling hash; good for multiple patterns |
+| Boyer-Moore | O(n/m) best, O(nm) worst | O(σ) | Skips using bad-character rule; fast in practice |
+| Aho-Corasick | O(n + m + k) | O(m·σ) | Multi-pattern; builds a finite automaton |
+| Z-Algorithm | O(n + m) | O(n + m) | Linear; also produces the Z-array |
+
+*n = text length, m = pattern length, k = number of matches, σ = alphabet size*
+
+### Knuth-Morris-Pratt
+
+KMP preprocesses the pattern into a **partial match table** (prefix function) that encodes the longest proper prefix of each prefix that is also a suffix. During search this table eliminates redundant character comparisons, guaranteeing linear time.
+
+```rust
+pub fn knuth_morris_pratt(string: &str, pattern: &str) -> Vec<usize>
+```
+
+Returns a vector of zero-based starting indices where `pattern` appears in `string`. Returns an empty vector if either argument is empty.
+
+**Full implementation example:**
+
+```rust
+pub fn knuth_morris_pratt(string: &str, pattern: &str) -> Vec<usize> {
+    if string.is_empty() || pattern.is_empty() {
+        return vec![];
+    }
+
+    let text_chars = string.chars().collect::<Vec<char>>();
+    let pattern_chars = pattern.chars().collect::<Vec<char>>();
+    let partial_match_table = build_partial_match_table(&pattern_chars);
+    find_pattern(&text_chars, &pattern_chars, &partial_match_table)
+}
+
+fn build_partial_match_table(pattern_chars: &[char]) -> Vec<usize> {
+    let mut partial_match_table = vec![0];
+    pattern_chars
+        .iter()
+        .enumerate()
+        .skip(1)
+        .for_each(|(index, &char)| {
+            let mut length = partial_match_table[index - 1];
+            while length > 0 && pattern_chars[length] != char {
+                length = partial_match_table[length - 1];
+            }
+            partial_match_table.push(if pattern_chars[length] == char {
+                length + 1
+            } else {
+                length
+            });
+        });
+    partial_match_table
+}
+
+fn find_pattern(
+    text_chars: &[char],
+    pattern_chars: &[char],
+    partial_match_table: &[usize],
+) -> Vec<usize> {
+    let mut result_indices = vec![];
+    let mut match_length = 0;
+
+    text_chars
+        .iter()
+        .enumerate()
+        .for_each(|(text_index, &text_char)| {
+            while match_length > 0 && text_char != pattern_chars[match_length] {
+                match_length = partial_match_table[match_length - 1];
+            }
+            if text_char == pattern_chars[match_length] {
+                match_length += 1;
+            }
+            if match_length == pattern_chars.len() {
+                result_indices.push(text_index + 1 - match_length);
+                match_length = partial_match_table[match_length - 1];
+            }
+        });
+
+    result_indices
+}
+```
+
+### Rabin-Karp
+
+Rabin-Karp computes a polynomial rolling hash over the pattern and each text window of the same length. When hashes match it verifies the window character-by-character to rule out collisions. The implementation uses `RADIX = 256` and `MOD = 101`.
+
+```rust
+pub fn rabin_karp(text: &str, pattern: &str) -> Vec<usize>
+```
+
+### Boyer-Moore
+
+Boyer-Moore scans the pattern right-to-left and uses a **bad character table** to skip forward on mismatch. This implementation covers the bad-character rule; with good inputs it achieves sublinear average-case performance.
+
+```rust
+pub fn boyer_moore_search(text: &str, pat: &str) -> Vec<usize>
+```
+
+### Aho-Corasick
+
+Aho-Corasick builds a trie from a dictionary of patterns and adds **suffix (failure) links** so that after a mismatch the automaton transitions to the longest proper suffix of the current state that is a prefix of some pattern. A single pass over the text finds all pattern occurrences simultaneously.
+
+```rust
+pub struct AhoCorasick { /* ... */ }
+
+impl AhoCorasick {
+    pub fn new(words: &[&str]) -> Self
+    pub fn search<'a>(&self, s: &'a str) -> Vec<&'a str>
+}
+```
+
+Usage:
+
+```rust
+let dict = ["abc", "abcd", "xyz", "acxy"];
+let ac = AhoCorasick::new(&dict);
+let matches = ac.search("ababcxyzacxy");
+// matches == ["abc", "xyz", "acxy"]
+```
+
+### Z-Algorithm
+
+The Z-algorithm builds a Z-array where `z[i]` is the length of the longest substring starting at position `i` that is also a prefix of the string. Pattern matching is performed by concatenating the pattern with the text and scanning the resulting Z-array for positions where `z[i] == pattern.len()`.
+
+```rust
+pub fn z_array<T: Eq>(input: &[T]) -> Vec<usize>
+pub fn match_pattern<T: Eq>(input: &[T], pattern: &[T]) -> Vec<usize>
+```
+
+  </Tab>
+  <Tab title="Edit distance & similarity">
+
+## Edit distance & similarity
+
+These algorithms quantify how similar or different two strings are.
+
+### Levenshtein distance
+
+The Levenshtein distance counts the minimum number of single-character **insertions, deletions, and substitutions** required to transform one string into another. Two implementations are provided:
+
+```rust
+// Full O(nm) space — straightforward DP matrix
+pub fn naive_levenshtein_distance(string1: &str, string2: &str) -> usize
+
+// Optimized O(n) space — single rolling row
+pub fn optimized_levenshtein_distance(string1: &str, string2: &str) -> usize
+```
+
+Both functions return the same result; the optimized variant significantly reduces memory usage for large inputs.
+
+**Implementation (optimized variant):**
+
+```rust
+pub fn optimized_levenshtein_distance(string1: &str, string2: &str) -> usize {
+    if string1.is_empty() {
+        return string2.len();
+    }
+    let l1 = string1.len();
+    let mut prev_dist: Vec<usize> = (0..=l1).collect();
+
+    for (row, c2) in string2.chars().enumerate() {
+        let mut prev_substitution_cost = prev_dist[0];
+        prev_dist[0] = row + 1;
+
+        for (col, c1) in string1.chars().enumerate() {
+            let deletion_cost = prev_dist[col] + 1;
+            let insertion_cost = prev_dist[col + 1] + 1;
+            let substitution_cost = if c1 == c2 {
+                prev_substitution_cost
+            } else {
+                prev_substitution_cost + 1
+            };
+            prev_substitution_cost = prev_dist[col + 1];
+            prev_dist[col + 1] = deletion_cost.min(insertion_cost).min(substitution_cost);
+        }
+    }
+    prev_dist[l1]
+}
+```
+
+| Input pair | Distance |
+|-----------|---------|
+| `""` / `""` | 0 |
+| `"horse"` / `"ros"` | 3 |
+| `"tan"` / `"elephant"` | 6 |
+| `"execute"` / `"intention"` | 8 |
+
+### Jaro-Winkler distance
+
+Jaro-Winkler is a variant of the Jaro distance metric that gives extra weight to strings sharing a common prefix (up to 4 characters). It returns a value in `[0.0, 1.0]` where `1.0` is an exact match.
+
+```rust
+pub fn jaro_winkler_distance(str1: &str, str2: &str) -> f64
+```
+
+The function returns `0.0` if either string is empty. Transpositions are counted as pairs of matched characters that appear out of order.
+
+### Hamming distance
+
+Hamming distance counts the number of positions where two **equal-length** strings differ. It is undefined for strings of different lengths.
+
+```rust
+pub fn hamming_distance(
+    string_a: &str,
+    string_b: &str,
+) -> Result<usize, HammingDistanceError>
+```
+
+Returns `Err(HammingDistanceError::InputStringsHaveDifferentLength)` if the lengths differ.
+
+  </Tab>
+  <Tab title="Palindromes">
+
+## Palindromes
+
+### Palindrome check
+
+Checks whether a string is a palindrome, ignoring non-alphanumeric characters and letter case. This makes it suitable for natural-language phrases.
+
+```rust
+pub fn is_palindrome(s: &str) -> bool
+```
+
+```rust
+pub fn is_palindrome(s: &str) -> bool {
+    let mut chars = s
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .map(|c| c.to_ascii_lowercase());
+
+    while let (Some(c1), Some(c2)) = (chars.next(), chars.next_back()) {
+        if c1 != c2 {
+            return false;
+        }
+    }
+
+    true
+}
+```
+
+Examples that return `true`:
+
+- `"A man, a plan, a canal, Panama!"`
+- `"Never odd or even"`
+- `"saippuakivikauppias"` (Finnish word for a soap-stone vendor)
+- `"02/02/2020"`
+
+### Manacher's algorithm
+
+Manacher's algorithm finds the **longest palindromic substring** in O(n) time by inserting separator characters (`#`) between every character to unify odd- and even-length palindromes into a single case.
+
+```rust
+pub fn manacher(s: String) -> String
+```
+
+Returns the longest palindromic substring. If multiple substrings share the maximum length, one is returned arbitrarily.
+
+```rust
+assert_eq!(manacher("babad".to_string()), "aba");
+assert_eq!(manacher("cbbd".to_string()),  "bb");
+```
+
+The function inserts `#` markers to create the augmented string, maintains a center and right boundary for the current palindrome, and uses previously computed values to avoid redundant work.
+
+### Shortest palindrome
+
+```rust
+pub fn shortest_palindrome(s: String) -> String
+```
+
+Finds the shortest palindrome that can be formed by adding characters to the **front** of the input string. It uses KMP's failure function on the reversed string to determine the minimum prefix to prepend.
+
+  </Tab>
+  <Tab title="Suffix structures">
+
+## Suffix structures
+
+Suffix data structures enable efficient substring search, longest common substring, string comparison, and many other operations on a static string.
+
+### Suffix array
+
+A suffix array is a sorted array of all suffixes of a string, represented as starting indices. The implementation uses a doubling (Manber-Myers-style) algorithm that sorts suffixes by progressively longer rank pairs.
+
+```rust
+pub fn generate_suffix_array(txt: &str) -> Vec<usize>
+```
+
+```rust
+let sa = generate_suffix_array("banana");
+// sa == [5, 3, 1, 0, 4, 2]
+// Corresponding suffixes: "a", "ana", "anana", "banana", "na", "nana"
+```
+
+A second implementation using the Manber-Myers algorithm is available in `suffix_array_manber_myers.rs`.
+
+### Suffix tree
+
+The suffix tree is the compressed trie of all suffixes of a string. It supports O(m) pattern matching queries after O(n) construction (where n is the string length and m is the pattern length).
+
+```rust
+pub fn build_suffix_tree(text: &str) -> SuffixTree
+```
+
+The tree is used internally for efficient substring queries and is the basis for generalized suffix trees over multiple strings.
+
+  </Tab>
+  <Tab title="Utility">
+
+## Utility algorithms
+
+General-purpose string operations that appear frequently in text processing.
+
+### Anagram detection
+
+```rust
+pub fn is_anagram(s1: &str, s2: &str) -> bool
+```
+
+Determines whether two strings are anagrams of each other by comparing their sorted character sequences.
+
+### Isogram detection
+
+```rust
+pub fn is_isogram(string: &str) -> bool
+```
+
+Returns `true` if no letter appears more than once (case-insensitive). Spaces and hyphens are allowed.
+
+### Isomorphism
+
+```rust
+pub fn is_isomorphic(s: &str, t: &str) -> bool
+```
+
+Two strings are isomorphic if characters in `s` can be replaced to get `t` with a consistent one-to-one mapping.
+
+### Pangram detection
+
+```rust
+pub fn is_pangram(sentence: &str) -> bool
+```
+
+Returns `true` if the sentence contains every letter of the English alphabet at least once (case-insensitive). The classic example is `"The quick brown fox jumps over the lazy dog"`.
+
+### Lipogram detection
+
+```rust
+pub fn is_lipogram(sentence: &str, banned: &[char]) -> bool
+```
+
+Returns `true` if none of the banned characters appear in the sentence.
+
+### String reversal
+
+```rust
+pub fn reverse(s: &str) -> String
+```
+
+Returns a new `String` with the characters of `s` in reverse order, correctly handling multi-byte Unicode code points.
+
+### Run-length encoding
+
+```rust
+pub fn run_length_encode(text: &str) -> Vec<(char, i32)>
+pub fn run_length_decode(encoded: &[(char, i32)]) -> String
+```
+
+Encodes consecutive runs of identical characters as `(character, count)` pairs.
+
+```rust
+run_length_encode("AAAABBBCCDAA")
+// Returns: [('A', 4), ('B', 3), ('C', 2), ('D', 1), ('A', 2)]
+```
+
+### Duval algorithm
+
+```rust
+pub fn duval(s: &str) -> Vec<(usize, usize, usize)>
+```
+
+Decomposes a string into its Lyndon factorization in O(n) time and O(1) space. Each Lyndon word is a string that is strictly smaller in lexicographic order than all of its rotations.
+
+### Autocomplete using Trie
+
+```rust
+pub struct Trie { /* ... */ }
+
+impl Trie {
+    pub fn new() -> Self
+    pub fn insert(&mut self, word: &str)
+    pub fn search(&self, word: &str) -> bool
+    pub fn starts_with(&self, prefix: &str) -> bool
+    pub fn autocomplete(&self, prefix: &str) -> Vec<String>
+}
+```
+
+A trie-based prefix tree supporting insertion, exact search, prefix queries, and autocomplete suggestions.
+
+  </Tab>
+</Tabs>

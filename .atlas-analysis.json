@@ -1,0 +1,77 @@
+{
+  "projectType": "general",
+  "projectName": "The Algorithms - Rust",
+  "projectDescription": "A comprehensive collection of classic algorithms and data structures implemented in idiomatic Rust, designed for education and reference.",
+  "theme": "palm",
+  "primaryColor": "#04649b",
+  "lightColor": "#940404",
+  "darkColor": "#7cb4cc",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guide",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "contributing"]
+          },
+          {
+            "group": "Sorting & Searching",
+            "pages": ["algorithms/sorting", "algorithms/searching"]
+          },
+          {
+            "group": "Data Structures & Graphs",
+            "pages": ["algorithms/data-structures", "algorithms/graph", "algorithms/backtracking"]
+          },
+          {
+            "group": "Mathematics",
+            "pages": ["algorithms/math", "algorithms/number-theory", "algorithms/dynamic-programming"]
+          },
+          {
+            "group": "Strings & Cryptography",
+            "pages": ["algorithms/string", "algorithms/ciphers", "algorithms/compression"]
+          },
+          {
+            "group": "Applied & Systems",
+            "pages": ["algorithms/machine-learning", "algorithms/bit-manipulation", "algorithms/conversions", "algorithms/geometry", "algorithms/financial"]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "200+ algorithms implemented in idiomatic Rust",
+    "21 algorithm categories including sorting, searching, graph, math, and more",
+    "Data structures: AVL tree, B-tree, segment tree, trie, union-find, and more",
+    "Sorting algorithms: 30+ variants from bubble sort to Tim sort and intro sort",
+    "Graph algorithms: Dijkstra, A*, Bellman-Ford, Floyd-Warshall, min spanning tree",
+    "Dynamic programming: knapsack, LCS, longest increasing subsequence, and more",
+    "Ciphers & cryptography: AES, RSA, SHA-1/2/3, ChaCha, Salsa, and classical ciphers",
+    "Machine learning: linear/logistic regression, k-means, decision tree, SVM, neural optimizers",
+    "Comprehensive unit tests for every algorithm",
+    "MIT licensed, open source, and Hacktoberfest-friendly"
+  ],
+  "publicApiSurface": [
+    "the_algorithms_rust::sorting",
+    "the_algorithms_rust::searching",
+    "the_algorithms_rust::data_structures",
+    "the_algorithms_rust::graph",
+    "the_algorithms_rust::dynamic_programming",
+    "the_algorithms_rust::math",
+    "the_algorithms_rust::number_theory",
+    "the_algorithms_rust::string",
+    "the_algorithms_rust::ciphers",
+    "the_algorithms_rust::compression",
+    "the_algorithms_rust::machine_learning",
+    "the_algorithms_rust::bit_manipulation",
+    "the_algorithms_rust::conversions",
+    "the_algorithms_rust::geometry",
+    "the_algorithms_rust::backtracking",
+    "the_algorithms_rust::greedy",
+    "the_algorithms_rust::financial",
+    "the_algorithms_rust::navigation",
+    "the_algorithms_rust::signal_analysis",
+    "the_algorithms_rust::big_integer",
+    "the_algorithms_rust::general"
+  ]
+}

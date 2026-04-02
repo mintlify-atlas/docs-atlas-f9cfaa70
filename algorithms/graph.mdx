@@ -1,0 +1,392 @@
+---
+title: "Graph Algorithms"
+description: "Reference for graph algorithm implementations in TheAlgorithms/Rust, covering traversal, shortest paths, connectivity, flow, and tree algorithms with real function signatures."
+keywords: ["graph algorithms", "rust", "dijkstra", "bfs", "dfs", "topological sort", "minimum spanning tree", "kruskal", "bellman-ford", "floyd warshall"]
+---
+
+TheAlgorithms/Rust implements a broad suite of graph algorithms covering traversal, shortest paths, connectivity analysis, network flow, and tree algorithms. Graphs are typically represented as adjacency lists using `BTreeMap` or `HashMap` for generic vertex types, or `Vec<Vec<usize>>` for integer-labelled vertices.
+
+<Note>
+The adjacency-list representation is used throughout. For weighted graphs, each vertex maps to a map of neighbour → edge weight. For unweighted graphs, vertices map to `Vec<Node>` or `Vec<usize>` neighbour lists. Directed and undirected variants are noted per algorithm.
+</Note>
+
+<Tabs>
+  <Tab title="Traversal">
+
+### Breadth-first search
+
+Explores all vertices layer by layer from a root, using a queue. Returns the sequence of visited node values if the target is found, or `None` if no path exists.
+
+```rust
+pub fn breadth_first_search(graph: &Graph, root: Node, target: Node) -> Option<Vec<u32>>
+```
+
+The `Graph` type wraps a `Vec<Node>` and a `Vec<Edge>` where each `Edge(u, v)` is a directed pair. `Node` neighbours are resolved by scanning the edge list.
+
+Example:
+
+```rust
+use breadth_first_search::{Graph, Node, Edge, breadth_first_search};
+
+let nodes = vec![1u32, 2, 3, 4, 5];
+let edges = vec![(1, 2), (1, 3), (2, 4), (3, 5)];
+let graph = Graph::new(
+    nodes.into_iter().map(Node::from).collect(),
+    edges.into_iter().map(Edge::from).collect(),
+);
+
+let path = breadth_first_search(&graph, 1.into(), 5.into());
+assert_eq!(path, Some(vec![1, 3, 5]));
+```
+
+---
+
+### Depth-first search
+
+Explores as far as possible down each branch before backtracking. Implemented recursively.
+
+```rust
+pub fn depth_first_search(graph: &Graph, root: Node, target: Node) -> Option<Vec<u32>>
+```
+
+---
+
+### Lee algorithm (BFS on grid)
+
+Finds the shortest path in a 2D grid maze using BFS. Treats each cell as a graph node with up to four neighbours (up, down, left, right).
+
+```rust
+pub fn lee_algorithm(grid: &[Vec<u8>], start: (usize, usize), end: (usize, usize))
+    -> Option<Vec<(usize, usize)>>
+```
+
+---
+
+### DFS Tic-Tac-Toe
+
+Uses DFS to enumerate all reachable game states in Tic-Tac-Toe, demonstrating state-space search via graph traversal.
+
+```rust
+pub fn dfs_tic_tac_toe(board: &[[u8; 3]; 3], player: u8) -> bool
+```
+
+  </Tab>
+  <Tab title="Shortest path">
+
+### Dijkstra
+
+Finds shortest paths from a single source in a positively-weighted directed graph. Returns a map from each reachable vertex to `Option<(predecessor, distance)>`; the start vertex maps to `None` (no predecessor).
+
+```rust
+type Graph<V, E> = BTreeMap<V, BTreeMap<V, E>>;
+
+pub fn dijkstra<V: Ord + Copy, E: Ord + Copy + Add<Output = E>>(
+    graph: &Graph<V, E>,
+    start: V,
+) -> BTreeMap<V, Option<(V, E)>>
+```
+
+Time: O(E log V). Space: O(V).
+
+The implementation uses a `BTreeSet` as a priority queue, storing `(weight, vertex)` pairs. When a shorter path to a vertex is found, the old entry is removed from the set before inserting the new one.
+
+---
+
+### Bellman-Ford
+
+Finds shortest paths from a single source, including graphs with negative edge weights. Detects negative-weight cycles.
+
+```rust
+pub fn bellman_ford(
+    num_vertices: usize,
+    edges: &[(usize, usize, i64)],
+    start: usize,
+) -> Option<Vec<i64>>
+```
+
+Returns `None` if a negative-weight cycle is reachable from `start`. Time: O(V × E). Space: O(V).
+
+---
+
+### Floyd-Warshall
+
+Computes all-pairs shortest paths in O(V³) time by relaxing paths through each intermediate vertex.
+
+```rust
+pub fn floyd_warshall(dist: &mut Vec<Vec<f64>>)
+```
+
+Mutates the distance matrix in place. After the call, `dist[i][j]` holds the shortest path from vertex `i` to vertex `j`.
+
+---
+
+### A\*
+
+An informed search that uses a heuristic function to guide exploration, typically used on grid or spatial graphs.
+
+```rust
+pub fn astar<N, C, FN, IN, FH>(
+    start: &N,
+    mut successors: FN,
+    mut heuristic: FH,
+    mut success: impl FnMut(&N) -> bool,
+) -> Option<(Vec<N>, C)>
+where
+    N: Eq + Hash + Clone,
+    C: Zero + Ord + Copy + Add<Output = C>,
+    FN: FnMut(&N) -> IN,
+    IN: IntoIterator<Item = (N, C)>,
+    FH: FnMut(&N) -> C,
+```
+
+  </Tab>
+  <Tab title="Connectivity">
+
+### Kosaraju's SCC
+
+Finds all strongly connected components (SCCs) in a directed graph using two DFS passes: one on the original graph to build a finish-time ordering, and one on the transposed graph.
+
+```rust
+pub fn kosaraju(graph: &[Vec<usize>]) -> Vec<Vec<usize>>
+```
+
+Returns a vector of SCCs, each SCC being a list of vertex indices. Time: O(V + E).
+
+---
+
+### Tarjan's SCC
+
+Single-pass DFS algorithm for SCCs using a stack and low-link values.
+
+```rust
+pub fn tarjan(graph: &[Vec<usize>]) -> Vec<Vec<usize>>
+```
+
+---
+
+### Cycle detection
+
+Detects whether a directed graph contains any cycle using DFS with a recursion-stack coloring.
+
+```rust
+pub fn has_cycle(graph: &[Vec<usize>]) -> bool
+```
+
+---
+
+### Disjoint Set Union (DSU)
+
+A Union-Find structure used in many graph algorithms (e.g., Kruskal's MST) for fast connectivity queries.
+
+```rust
+pub fn new(n: usize) -> Self
+pub fn find(&mut self, x: usize) -> usize
+pub fn merge(&mut self, x: usize, y: usize) -> usize
+```
+
+`merge` returns `usize::MAX` when both vertices are already in the same component.
+
+---
+
+### Decremental connectivity
+
+Supports online deletion of edges while answering connectivity queries. Uses a link-cut tree or offline processing.
+
+```rust
+pub fn new(n: usize) -> Self
+pub fn remove_edge(&mut self, u: usize, v: usize)
+pub fn connected(&self, u: usize, v: usize) -> bool
+```
+
+---
+
+### Eulerian path
+
+Finds an Eulerian path or circuit in a directed or undirected graph using Hierholzer's algorithm.
+
+```rust
+pub fn eulerian_path(graph: &mut Vec<Vec<usize>>, start: usize) -> Option<Vec<usize>>
+```
+
+Returns `None` if no Eulerian path exists (degree conditions not satisfied).
+
+---
+
+### 2-SAT
+
+Solves a boolean satisfiability formula in conjunctive normal form where each clause has exactly two literals. Constructs an implication graph and finds SCCs.
+
+```rust
+pub fn two_sat(n: usize, clauses: &[(usize, bool, usize, bool)]) -> Option<Vec<bool>>
+```
+
+  </Tab>
+  <Tab title="Flow & matching">
+
+### Ford-Fulkerson (max flow)
+
+Computes maximum flow using augmenting paths found by DFS.
+
+```rust
+pub fn ford_fulkerson(
+    graph: &mut Vec<Vec<i64>>,
+    source: usize,
+    sink: usize,
+) -> i64
+```
+
+`graph[u][v]` is the remaining capacity of edge `(u, v)`. Mutates the graph in place. Time: O(E × max_flow).
+
+---
+
+### Dinic's max flow
+
+A faster max-flow algorithm using level graphs built with BFS and blocking flows, achieving O(V² × E) in general and O(E √V) for unit-capacity graphs.
+
+```rust
+pub fn dinic(
+    graph: &mut Vec<Vec<i64>>,
+    source: usize,
+    sink: usize,
+) -> i64
+```
+
+---
+
+### Bipartite matching (Hopcroft-Karp)
+
+Finds a maximum matching in a bipartite graph. Uses BFS to build augmenting layers and DFS to find augmenting paths.
+
+```rust
+pub fn hopcroft_karp(
+    left: usize,
+    right: usize,
+    adj: &[Vec<usize>],
+) -> usize
+```
+
+Returns the size of the maximum matching. Time: O(E √V).
+
+  </Tab>
+  <Tab title="Tree algorithms">
+
+### Minimum Spanning Tree (Kruskal)
+
+Finds the MST of an undirected weighted graph by sorting edges and merging components using a DSU.
+
+```rust
+pub struct Edge {
+    source: usize,
+    destination: usize,
+    cost: usize,
+}
+
+pub fn kruskal(mut edges: Vec<Edge>, num_vertices: usize) -> Option<(usize, Vec<Edge>)>
+```
+
+Returns `Some((total_cost, mst_edges))` if the graph is connected, or `None` if it is disconnected (fewer than `num_vertices - 1` edges could be added). Time: O(E log E).
+
+---
+
+### Prim's MST
+
+Grows the MST from a starting vertex by repeatedly adding the cheapest edge connecting a visited vertex to an unvisited one.
+
+```rust
+pub fn prim(graph: &Vec<Vec<(usize, usize)>>, start: usize) -> Option<usize>
+```
+
+Returns the total MST weight. Time: O(E log V) with a binary heap.
+
+---
+
+### Topological sort
+
+Orders vertices of a directed acyclic graph (DAG) such that every edge `(u, v)` has `u` before `v`. Uses Kahn's algorithm with a queue of zero-in-degree vertices. Returns `Err(CycleDetected)` if the graph has a cycle.
+
+```rust
+pub enum TopoligicalSortError {
+    CycleDetected,
+}
+
+pub fn topological_sort<Node: Hash + Eq + Copy>(
+    edges: &Vec<(Node, Node)>,
+) -> Result<Vec<Node>, TopoligicalSortError>
+```
+
+Example:
+
+```rust
+let edges = vec![(1, 2), (1, 3), (2, 3), (3, 4)];
+let order = topological_sort(&edges).unwrap();
+// order is a valid topological ordering, e.g. [1, 2, 3, 4]
+```
+
+---
+
+### LCA (Lowest Common Ancestor)
+
+Finds the deepest node that is an ancestor of two given nodes. Typically preprocessed with binary lifting for O(log n) queries.
+
+```rust
+pub fn lca(
+    parent: &[usize],
+    depth: &[usize],
+    up: &mut Vec<Vec<usize>>,
+    u: usize,
+    v: usize,
+) -> usize
+```
+
+---
+
+### Heavy-Light Decomposition
+
+Decomposes a tree into chains so that path queries between any two nodes touch O(log n) chains, each queryable in O(log n) with a segment tree.
+
+```rust
+pub fn decompose(
+    tree: &[Vec<usize>],
+    root: usize,
+) -> (Vec<usize>, Vec<usize>, Vec<usize>)
+```
+
+Returns `(chain_head, position, parent)` arrays.
+
+---
+
+### Centroid Decomposition
+
+Recursively decomposes a tree by its centroid, enabling O(log n) distance queries between any two nodes.
+
+```rust
+pub fn centroid_decompose(tree: &[Vec<usize>]) -> Vec<usize>
+```
+
+---
+
+### Prüfer code
+
+Encodes a labelled tree of n nodes as a sequence of n-2 integers, and decodes a sequence back to a tree.
+
+```rust
+pub fn prufer_encode(tree: &[Vec<usize>]) -> Vec<usize>
+pub fn prufer_decode(code: &[usize], n: usize) -> Vec<(usize, usize)>
+```
+
+  </Tab>
+</Tabs>
+
+## Complexity reference
+
+| Algorithm | Time | Space | Notes |
+|---|---|---|---|
+| BFS | O(V + E) | O(V) | Unweighted shortest path |
+| DFS | O(V + E) | O(V) | Cycle detection, SCC preprocessing |
+| Dijkstra | O(E log V) | O(V) | Non-negative weights only |
+| Bellman-Ford | O(V × E) | O(V) | Handles negative weights |
+| Floyd-Warshall | O(V³) | O(V²) | All-pairs |
+| Kruskal MST | O(E log E) | O(E) | Requires DSU |
+| Prim MST | O(E log V) | O(V) | Binary heap variant |
+| Topological sort | O(V + E) | O(V) | DAGs only; detects cycles |
+| Kosaraju SCC | O(V + E) | O(V) | Two-pass DFS |

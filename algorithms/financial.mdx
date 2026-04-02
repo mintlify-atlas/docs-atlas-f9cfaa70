@@ -1,0 +1,376 @@
+---
+title: "Financial Algorithms"
+description: "Financial formulas for interest, net present value, loan installments, moving averages, depreciation, and performance ratios."
+keywords: ["financial", "rust", "NPV", "interest", "EMI", "depreciation", "moving average", "Treynor ratio", "ROI"]
+---
+
+Ten financial formula implementations covering time value of money, investment analysis, loan amortization, and asset depreciation.
+
+<AccordionGroup>
+  <Accordion title="Interest calculations">
+
+Three interest functions cover simple interest, compound interest, and APR-based daily compounding.
+
+```rust
+/// Simple interest: I = p * r * t
+pub fn simple_interest(
+    principal: f64,
+    daily_interest_rate: f64,
+    days_between_payments: f64,
+) -> Result<f64, &'static str>
+
+/// Compound interest: I = p * ((1 + r)^n - 1)
+pub fn compound_interest(
+    principal: f64,
+    nominal_annual_interest_rate: f64,
+    number_of_compounding_periods: f64,
+) -> Result<f64, &'static str>
+
+/// APR interest: compound with r = annual_rate / 365, n = years * 365
+pub fn apr_interest(
+    principal: f64,
+    nominal_annual_percentage_rate: f64,
+    number_of_years: f64,
+) -> Result<f64, &'static str>
+```
+
+All three return `Err(&'static str)` when any argument is out of range. Zero interest rates are valid and return `0.0`.
+
+**Usage notes:**
+- `simple_interest` is used for short-term loans and savings accounts; interest does not compound.
+- `compound_interest` models periodic compounding; `r` is the rate *per compounding period*, not per year.
+- `apr_interest` mirrors real-world credit card and mortgage disclosure: divide the annual rate by 365 and compound daily.
+
+```rust
+use the_algorithms_rust::financial::{simple_interest, compound_interest, apr_interest};
+
+// Simple: $18 000 at 6%/day for 3 days = $3 240
+let si = simple_interest(18_000.0, 0.06, 3.0).unwrap();
+assert!((si - 3240.0).abs() < 1e-9);
+
+// Compound: $10 000 at 5% for 3 periods ≈ $1 576.25
+let ci = compound_interest(10_000.0, 0.05, 3.0).unwrap();
+assert!((ci - 1_576.25).abs() < 0.01);
+
+// APR: $10 000 at 5% APR for 1 year, compounded daily ≈ $512.67
+let apri = apr_interest(10_000.0, 0.05, 1.0).unwrap();
+assert!((apri - 512.67).abs() < 0.01);
+```
+
+  </Accordion>
+
+  <Accordion title="Net present value">
+
+### NPV
+
+Discounts a series of cash flows to their present value at a given discount rate.
+
+```rust
+pub fn npv(cash_flows: &[f64], rate: f64) -> f64
+```
+
+```text
+NPV = Σ  cash_flows[t] / (1 + rate)^t
+```
+
+Cash flow at index 0 is the present period (not discounted). Returns `0.0` for an empty slice.
+
+**Usage notes:** A positive NPV indicates the investment earns more than the discount rate. Negative cash flows represent outlays (initial investments, costs). A rate of `0.0` returns the sum of all cash flows.
+
+```rust
+use the_algorithms_rust::financial::npv;
+
+let cash_flows = vec![-1000.0, 300.0, 400.0, -50.0];
+let result = npv(&cash_flows, 0.10);
+assert!((result - (-434.25)).abs() < 0.05);
+
+// Zero rate: just sum all flows
+let result = npv(&vec![100.0, 200.0, -50.0], 0.0);
+assert!((result - 250.0).abs() < 0.05);
+```
+
+---
+
+### NPV sensitivity analysis
+
+Evaluates NPV at multiple discount rates simultaneously to produce a sensitivity table.
+
+```rust
+pub fn npv_sensitivity(cash_flows: &[f64], discount_rates: &[f64]) -> Vec<f64>
+```
+
+Returns one NPV value per entry in `discount_rates`.
+
+**Usage notes:** Use this to see how sensitive an investment's NPV is to changes in the discount rate. A project whose NPV turns negative at a low rate is more exposed to interest rate risk.
+
+```rust
+use the_algorithms_rust::financial::npv_sensitivity;
+
+let cashflows = [-1000.0, 400.0, 400.0, 400.0];
+let rates     = [0.05, 0.10, 0.20];
+let results   = npv_sensitivity(&cashflows, &rates);
+// results ≈ [89.30, -5.26, -157.41]
+```
+
+---
+
+### Present value
+
+Discounts a stream of future cash flows to a single present value figure.
+
+```rust
+pub enum PresentValueError { NegetiveDiscount, EmptyCashFlow }
+
+pub fn present_value(
+    discount_rate: f64,
+    cash_flows: Vec<f64>,
+) -> Result<f64, PresentValueError>
+```
+
+The result is rounded to two decimal places. Returns `Err(NegetiveDiscount)` for negative rates and `Err(EmptyCashFlow)` for an empty vector.
+
+```rust
+use the_algorithms_rust::financial::present_value;
+
+let pv = present_value(0.13, vec![10.0, 20.70, -293.0, 297.0]).unwrap();
+assert_eq!(pv, 4.69);
+```
+
+  </Accordion>
+
+  <Accordion title="Payback period and EMI">
+
+### Payback period
+
+Returns the year index at which cumulative cash flows become non-negative, or `None` if the investment is never recovered.
+
+```rust
+pub fn payback(cash_flow: &[f64]) -> Option<usize>
+```
+
+**Usage notes:** The payback period is a simple liquidity measure. It does not account for the time value of money — use NPV for risk-adjusted analysis. Index 0 represents the initial period (usually a negative investment outlay).
+
+```rust
+use the_algorithms_rust::financial::payback;
+
+// Paid back in year 3 (total = -1000 + 300 + 400 + 500 = 200 ≥ 0)
+assert_eq!(payback(&[-1000.0, 300.0, 400.0, 500.0]), Some(3));
+
+// Never recovered
+assert_eq!(payback(&[-1000.0, 100.0, 100.0, 100.0]), None);
+```
+
+---
+
+### Equated monthly installments (EMI)
+
+Calculates the fixed monthly loan repayment using the standard amortization formula.
+
+```rust
+/// Formula: A = p * r * (1 + r)^n / ((1 + r)^n - 1)
+/// where r = rate_per_annum / 12,  n = years_to_repay * 12
+pub fn equated_monthly_installments(
+    principal: f64,
+    rate_per_annum: f64,
+    years_to_repay: u32,
+) -> Result<f64, &'static str>
+```
+
+For a zero interest rate, EMI simplifies to `principal / (years * 12)`.
+
+**Usage notes:** EMI is the standard calculation used by banks for home loans, car loans, and personal loans. The annual rate is divided by 12 to get the monthly rate; the total number of payments is `years × 12`.
+
+```rust
+use the_algorithms_rust::financial::equated_monthly_installments;
+
+// ₹25 000 loan, 12% p.a., 3-year term
+let emi = equated_monthly_installments(25_000.0, 0.12, 3).unwrap();
+assert!((emi - 830.36).abs() < 0.01);
+
+// Zero interest: simple division
+let emi_zero = equated_monthly_installments(12_000.0, 0.0, 1).unwrap();
+assert_eq!(emi_zero, 1000.0);
+```
+
+  </Accordion>
+
+  <Accordion title="Exponential moving average">
+
+Computes a streaming EMA over a series of stock prices. Uses simple averaging until the window is first filled, then applies exponential smoothing.
+
+```rust
+/// Formula: st = alpha * xt + (1 - alpha) * st_prev
+/// where alpha = 2 / (1 + window_size)
+pub fn exponential_moving_average(
+    stock_prices: impl Iterator<Item = f64>,
+    window_size: usize,
+) -> Result<impl Iterator<Item = f64>, &'static str>
+```
+
+Returns an iterator of the same length as the input. Returns `Err` if `window_size` is zero.
+
+**Usage notes:** EMA reacts faster to recent price changes than a simple moving average (SMA) of the same window. It is widely used in technical analysis (MACD, Bollinger Bands). A smaller `window_size` makes the EMA more reactive; a larger value smooths out noise.
+
+```rust
+use the_algorithms_rust::financial::exponential_moving_average;
+
+let prices = vec![2.0, 5.0, 3.0, 8.2, 6.0, 9.0, 10.0];
+let ema: Vec<f64> = exponential_moving_average(prices.into_iter(), 3)
+    .unwrap()
+    .collect();
+// ema ≈ [2.0, 3.5, 3.25, 5.725, 5.8625, 7.43125, 8.715625]
+```
+
+  </Accordion>
+
+  <Accordion title="Finance ratios">
+
+Four standard financial ratios as simple pure functions.
+
+```rust
+/// Return on Investment: (gain - cost) / cost
+pub fn return_on_investment(gain: f64, cost: f64) -> f64
+
+/// Debt-to-Equity ratio: debt / equity
+pub fn debt_to_equity(debt: f64, equity: f64) -> f64
+
+/// Gross Profit Margin: (revenue - cost) / revenue
+pub fn gross_profit_margin(revenue: f64, cost: f64) -> f64
+
+/// Earnings Per Share: (net_income - pref_dividend) / share_avg
+pub fn earnings_per_sale(net_income: f64, pref_dividend: f64, share_avg: f64) -> f64
+```
+
+**Usage notes:**
+- **ROI** measures investment efficiency; values above 0 indicate profit.
+- **Debt-to-Equity** measures financial leverage; higher values indicate more debt relative to equity.
+- **Gross Profit Margin** shows what percentage of revenue remains after direct production costs.
+- **EPS (Earnings Per Share)** is a key metric used in P/E ratio calculations and comparisons between companies.
+
+```rust
+use the_algorithms_rust::financial::{
+    return_on_investment, debt_to_equity,
+    gross_profit_margin, earnings_per_sale,
+};
+
+// ROI: gain 1200 on cost 1000 → 20%
+assert!((return_on_investment(1200.0, 1000.0) - 0.2).abs() < 0.001);
+
+// Debt/Equity: 300 / 150 = 2.0
+assert!((debt_to_equity(300.0, 150.0) - 2.0).abs() < 0.001);
+
+// Gross margin: (1000 - 800) / 1000 = 20%
+assert!((gross_profit_margin(1000.0, 800.0) - 0.2).abs() < 0.01);
+
+// EPS: (350 - 50) / 25 = 12.0
+assert!((earnings_per_sale(350.0, 50.0, 25.0) - 12.0).abs() < 0.001);
+```
+
+  </Accordion>
+
+  <Accordion title="Depreciation">
+
+Five depreciation methods that return a year-by-year schedule as `Vec<f64>`. All schedules sum exactly to `purchase_value - residual_value`.
+
+```rust
+pub enum DepreciationError {
+    UsefulYearsZero,
+    NegativePurchaseValue,
+    PurchaseValueLessThanResidual,
+    InvalidRate(String),
+    UnitsMismatch { expected: f64, got: f64 },
+}
+
+/// Straight-line: equal expense each year
+pub fn straight_line_depreciation(
+    useful_years: u32,
+    purchase_value: f64,
+    residual_value: f64,
+) -> Result<Vec<f64>, DepreciationError>
+
+/// Diminishing balance: rate applied to remaining book value each year
+pub fn diminishing_balance_depreciation(
+    useful_years: u32,
+    purchase_value: f64,
+    residual_value: f64,
+    rate: f64,            // must be in (0, 1]
+) -> Result<Vec<f64>, DepreciationError>
+
+/// Units-of-production: expense proportional to actual usage
+pub fn units_of_production_depreciation(
+    purchase_value: f64,
+    residual_value: f64,
+    total_units: f64,
+    units_per_period: &[f64],
+) -> Result<Vec<f64>, DepreciationError>
+
+/// Sum-of-years' digits (SYD): accelerated, fraction = (n-t+1) / SYD
+pub fn sum_of_years_digits_depreciation(
+    useful_years: u32,
+    purchase_value: f64,
+    residual_value: f64,
+) -> Result<Vec<f64>, DepreciationError>
+
+/// Double-declining balance (DDB): 2/n rate, switches to straight-line
+/// when that gives a higher charge
+pub fn double_declining_balance_depreciation(
+    useful_years: u32,
+    purchase_value: f64,
+    residual_value: f64,
+) -> Result<Vec<f64>, DepreciationError>
+```
+
+**Usage notes:**
+- **Straight-line** is the simplest method and the most commonly required by accounting standards for financial reporting.
+- **Diminishing balance** and **DDB** front-load expenses, reducing taxable income in early years — useful for tax planning.
+- **SYD** is another accelerated method that applies a declining fraction each year; less aggressive than DDB.
+- **Units-of-production** ties depreciation to actual use, appropriate for machinery or vehicles where wear correlates with output.
+
+```rust
+use the_algorithms_rust::financial::{
+    straight_line_depreciation, double_declining_balance_depreciation,
+};
+
+// Straight-line: $1 100 asset, $100 residual, 10 years → $100/year
+let sl = straight_line_depreciation(10, 1100.0, 100.0).unwrap();
+assert!(sl.iter().all(|&v| (v - 100.0).abs() < 1e-9));
+
+// DDB: $10 000 asset, $1 000 residual, 5 years
+let ddb = double_declining_balance_depreciation(5, 10_000.0, 1_000.0).unwrap();
+let total: f64 = ddb.iter().sum();
+assert!((total - 9_000.0).abs() < 1e-6);
+assert!(ddb[0] > ddb[4]); // front-loaded
+```
+
+  </Accordion>
+
+  <Accordion title="Treynor ratio">
+
+Measures portfolio excess return per unit of systematic (market) risk, expressed as beta.
+
+```rust
+/// (portfolio_return - risk_free_rate) / beta
+pub fn treynor_ratio(portfolio_return: f64, risk_free_rate: f64, beta: f64) -> f64
+```
+
+Returns `f64::NAN` when `beta` is zero (undefined ratio).
+
+**Usage notes:** The Treynor ratio is used to compare portfolios that are subsets of a larger diversified portfolio — unlike the Sharpe ratio, it uses systematic risk (beta) rather than total volatility. A higher Treynor ratio indicates better risk-adjusted performance per unit of market exposure.
+
+- `portfolio_return` — the portfolio's total return over the evaluation period (e.g. `0.10` for 10%).
+- `risk_free_rate` — typically the yield on short-term government bonds.
+- `beta` — the portfolio's sensitivity to market movements; 1.0 means it moves with the market.
+
+```rust
+use the_algorithms_rust::financial::treynor_ratio;
+
+// portfolio return 10%, risk-free 5%, beta 1.5 → 0.0333
+let tr = treynor_ratio(0.10, 0.05, 1.50);
+assert!((tr - 0.0333).abs() < 0.01);
+
+// Zero beta → NaN (undefined)
+assert!(treynor_ratio(0.10, 0.05, 0.0).is_nan());
+```
+
+  </Accordion>
+</AccordionGroup>
